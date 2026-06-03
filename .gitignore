@@ -3,6 +3,9 @@
 *.user
 *.suo
 
+# JetBrains Rider
+.idea/
+
 # Build output
 bin/
 obj/

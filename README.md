@@ -19,7 +19,7 @@ A Windows desktop observability and optimization platform. Opsis provides real-t
 ### Backend
 
 ```bash
-cd src/backend/Opsis
+cd src/backend
 dotnet run --project Opsis.Backend
 ```
 
