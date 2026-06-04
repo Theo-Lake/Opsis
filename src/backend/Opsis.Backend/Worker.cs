@@ -1,6 +1,7 @@
 using Opsis.Backend.Analysis;
-using Opsis.Backend.Collectors;
+using Opsis.Backend.Collectors.CPU;
 using Opsis.Backend.Models;
+using Opsis.Backend.Services;
 
 namespace Opsis.Backend;
 
@@ -9,15 +10,13 @@ public class Worker : BackgroundService
 {
     // Reserving variable on the class
     private readonly ILogger<Worker> _logger;
-    private readonly ICpuCollector _cpuCollector;
-    private readonly CpuAnalyzer _cpuAnalyzer;
+    private readonly CpuService _cpuService;
    
     // When worker is created, all classes inside are instantiated.
-    public Worker(ILogger<Worker> logger, ICpuCollector cpuCollector, CpuAnalyzer cpuAnalyzer)
+    public Worker(ILogger<Worker> logger, CpuService cpuService)
     {
         _logger = logger;
-        _cpuCollector = cpuCollector;
-        _cpuAnalyzer = cpuAnalyzer;
+        _cpuService = cpuService;
     }
 
     // Entry point for the background service. Runs until the host receives a shutdown signal.
@@ -28,9 +27,24 @@ public class Worker : BackgroundService
         {
             // Collector and analyzer calls will go here.
 
-            float usage = _cpuCollector.GetUsage();
-            CpuReading reading = _cpuAnalyzer.Analyze(usage);
-            _logger.LogInformation("CPU: {usage:F1}% — {status}", reading.Usage, reading.Status);
+            //TODO call TelemetryHub method to send data to frontend.
+            
+            CpuReading? cpuReading = null;
+            
+            try
+            {
+                cpuReading = _cpuService.Collect();
+                _logger.LogInformation("CPU telemetry ok"); 
+                //TODO Call TelemetryHub method
+                //TODO Get from frontend if safeMode is off or on
+                //TODO Call CPU management Method (input safeMode)
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Error during CPU Telemetry collection.");
+                continue;
+            }
+
             
             await Task.Delay(1000, stoppingToken);
         }

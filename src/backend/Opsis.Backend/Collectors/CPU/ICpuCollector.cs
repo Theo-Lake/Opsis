@@ -1,7 +1,15 @@
-﻿namespace Opsis.Backend.Collectors;
+﻿namespace Opsis.Backend.Collectors.CPU;
 
 public interface ICpuCollector
 {
     float GetUsage();
+    float[] GetPerCoreUsage();
+    float GetTemperature();
+    float[] GetClockSpeedPerCore();
+    float GetVoltage();
+    float GetPowerDraw();
+    float GetFanSpeed();
+    float GetBaseClock();
+
 
 }
