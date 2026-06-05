@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using System.Management;
 using LibreHardwareMonitor.Hardware;
 
 namespace Opsis.Backend.Collectors.CPU;
@@ -27,21 +28,10 @@ public class CpuCollector : ICpuCollector, IDisposable
             IsMotherboardEnabled = true,
         };
         _computer.Open(); // Starts monitoring
-        _logger.LogInformation("Hardware count: {count}", _computer.Hardware.Count());
-
 
         _baseClock = GetBaseClock();
-
-        // DEBUG: dump all sensor names to identify correct filter strings — remove after fixing sensor names
-        foreach (var hardware in _computer.Hardware)
-        {
-            hardware.Update();
-            foreach (var sensor in hardware.Sensors)
-            {
-                _logger.LogInformation("Sensor: {name} | Type: {type} | Value: {value}",
-                    sensor.Name, sensor.SensorType, sensor.Value);
-            }
-        }
+        // TODO: Temperature, clock, and voltage sensors return null on i9-13950HX (Raptor Lake HX).
+        // Known LibreHardwareMonitor bug — revisit when library adds support for this CPU.
     }
 
     // Returns the needed sensors for the CPU collection
@@ -66,7 +56,12 @@ public class CpuCollector : ICpuCollector, IDisposable
     {
         try
         {
-            //TODO get baseClock
+            using var searcher = new ManagementObjectSearcher("SELECT MaxClockSpeed FROM Win32_Processor");
+            foreach (ManagementObject obj in searcher.Get())
+            {
+                return Convert.ToSingle(obj["MaxClockSpeed"]);
+            }
+
             return 3600f;
         }
         catch (Exception e)
@@ -122,7 +117,18 @@ public class CpuCollector : ICpuCollector, IDisposable
             ISensor? sensor = GetSensors(SensorType.Temperature).Where(s => s.Name.Contains("CPU Package"))
                 .FirstOrDefault();
 
-            return sensor?.Value ?? -1f;
+
+            if (sensor?.Value != null) return sensor.Value ?? -1f;
+            
+            // WMI fallback for unsupported hardware
+            using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM MSAcpi_ThermalZoneTemperature");
+            foreach (ManagementObject obj in searcher.Get())
+            {
+                double temp = (Convert.ToDouble(obj["CurrentTemperature"]) - 2732) / 10.0;
+                return (float)temp;
+            }
+            
+           return -1f; 
 
         }
         catch (Exception e)
@@ -147,6 +153,14 @@ public class CpuCollector : ICpuCollector, IDisposable
                 clockSpeedsPerCore.Add(sensor.Value ?? -1f);
             }
             
+            // WMI fallback if LibreHardwareMonitor returned no real values
+            if (clockSpeedsPerCore.All(c => c == -1f))
+            {
+                using var searcher = new ManagementObjectSearcher("SELECT CurrentClockSpeed FROM Win32_Processor");
+                foreach (ManagementObject obj in searcher.Get())
+                    return new float[] { Convert.ToSingle(obj["CurrentClockSpeed"]) };
+            }
+            
             return clockSpeedsPerCore.ToArray();
         }
         catch (Exception e)
@@ -158,6 +172,7 @@ public class CpuCollector : ICpuCollector, IDisposable
 
     public float GetVoltage()
     {
+        //TODO fix
         try
         {
             ISensor? sensor = GetSensors(SensorType.Voltage).Where(s => s.Name.Contains("CPU Core"))
@@ -175,7 +190,7 @@ public class CpuCollector : ICpuCollector, IDisposable
 
     public float GetPowerDraw()
     {
-
+        //TODO fix
         try
         {
             ISensor? sensor = GetSensors(SensorType.Power).Where(s => s.Name.Contains("CPU Package"))
@@ -192,7 +207,8 @@ public class CpuCollector : ICpuCollector, IDisposable
     }
 
     public float GetFanSpeed()
-    {
+    {   
+        //TODO fix
         try
         {
             ISensor? sensor = GetSensors(SensorType.Fan).Where(s => s.Name.Contains("CPU"))
