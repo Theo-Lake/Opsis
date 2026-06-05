@@ -153,6 +153,8 @@ public class CpuCollector : ICpuCollector, IDisposable
                 clockSpeedsPerCore.Add(sensor.Value ?? -1f);
             }
             
+            //TODO ETW 
+            
             // WMI fallback if LibreHardwareMonitor returned no real values
             if (clockSpeedsPerCore.All(c => c == -1f))
             {

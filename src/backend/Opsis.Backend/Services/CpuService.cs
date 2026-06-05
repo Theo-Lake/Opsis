@@ -29,7 +29,6 @@ public class CpuService
         float baseClock = _cpuCollector.GetBaseClock();
         
         CpuReading reading = _cpuAnalyzer.Analyze(usage, perCoreUsage, temperature, powerDraw, clockSpeed,  voltage, fanSpeed, baseClock);
-        _logger.LogInformation("CPU reading: {reading}", reading.ToString());
         return reading;
     }
 }

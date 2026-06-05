@@ -21,3 +21,5 @@ public class CpuAnalyzer
         };
     }
 }
+
+//TODO fix this because this just builds a cpuReading not a cpuAnalysis, maybe both should be sent? idk
