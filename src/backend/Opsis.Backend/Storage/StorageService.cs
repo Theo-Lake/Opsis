@@ -1,0 +1,136 @@
+using Microsoft.EntityFrameworkCore;
+using Opsis.Backend.Models;
+using Opsis.Backend.Storage.Entities;
+
+namespace Opsis.Backend.Storage;
+
+public class StorageService : IStorageService
+{
+    private readonly ILogger<StorageService> _logger;
+    private readonly IDbContextFactory<OpsisDbContext> _contextFactory;
+
+    public StorageService(IDbContextFactory<OpsisDbContext> contextFactory, ILogger<StorageService> logger)
+    {
+        _contextFactory = contextFactory;
+        _logger = logger;
+    }
+
+    public async Task SaveCpuReadingAsync(CpuReading reading)
+    {
+        try
+        {
+            using var context = await _contextFactory.CreateDbContextAsync();
+            context.CpuReadings.Add(new CpuData
+            {
+                Timestamp = DateTime.UtcNow,
+                Usage = reading.Usage,
+                Status = reading.Status,
+                Temperature = reading.Temperature,
+                TemperatureStatus = reading.TemperatureStatus,
+                AverageClock = reading.AverageClock,
+                Voltage = reading.Voltage,
+                PowerDraw = reading.PowerDraw,
+                FanSpeed = reading.FanSpeed,
+                IsThrottling = reading.IsThrottling
+            });
+            await context.SaveChangesAsync();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Error saving CPU reading");
+        }
+    }
+
+    public async Task SaveRamReadingAsync(RamReading reading)
+    {
+        try
+        {
+            using var context = await _contextFactory.CreateDbContextAsync();
+            context.RamReadings.Add(new RamData
+            {
+                Timestamp = DateTime.UtcNow,
+                TotalGb = reading.TotalGb,
+                UsedGb = reading.UsedGb,
+                AvailableGb = reading.AvailableGb,
+                UsagePercentage = reading.UsagePercentage,
+                Pressure = reading.Pressure,
+                PageFileUsedGb = reading.PageFileUsedGb,
+                PageFileTotalGb = reading.PageFileTotalGb,
+                PageFileUsedPercentage = reading.PageFileUsedPercentage,
+                PageFileAvailableGb = reading.PageFileAvailableGb,
+                IsPageFileActive = reading.IsPageFileActive
+            });
+            await context.SaveChangesAsync();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Error saving RAM reading");
+        }
+    }
+
+    public async Task SaveGpuReadingAsync(GpuReading reading)
+    {
+        try
+        {
+            using var context = await _contextFactory.CreateDbContextAsync();
+            context.GpuReadings.Add(new GpuData
+            {
+                Timestamp = DateTime.UtcNow,
+                Usage = reading.Usage,
+                Status = reading.Status,
+                Temperature = reading.Temperature,
+                TemperatureStatus = reading.TemperatureStatus,
+                ClockSpeed = reading.ClockSpeed,
+                PowerDraw = reading.PowerDraw,
+                VRamUsage = reading.VRamUsage,
+                VRamTotal = reading.VRamTotal,
+                VRamUsagePercent = reading.VRamUsagePercent,
+                IsVRamPressure = reading.IsVRamPressure
+            });
+            await context.SaveChangesAsync();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Error saving GPU reading");
+        }
+    }
+
+    public async Task SaveProcessReadingsAsync(List<ProcessReading> readings)
+    {
+        try
+        {
+            using var context = await _contextFactory.CreateDbContextAsync();
+
+            // Store top 10 CPU + top 10 RAM + all suspicious, deduplicated by PID
+            var toStore = readings.OrderByDescending(p => p.CpuUsage).Take(10)
+                .Union(readings.OrderByDescending(p => p.RamUsage).Take(10))
+                .Union(readings.Where(p => p.IsSuspicious))
+                .GroupBy(p => p.Pid).Select(g => g.First());
+
+            foreach (var process in toStore)
+            {
+                context.ProcessReadings.Add(new ProcessData
+                {
+                    Timestamp = DateTime.UtcNow,
+                    Pid = process.Pid,
+                    Name = process.Name,
+                    Path = process.Path,
+                    CpuUsage = process.CpuUsage,
+                    RamUsage = process.RamUsage,
+                    GpuUsage = process.GpuUsage,
+                    Priority = process.Priority,
+                    ParentPid = process.ParentPid,
+                    ParentName = process.ParentName,
+                    IsSigned = process.IsSigned,
+                    RiskScore = process.RiskScore,
+                    IsSuspicious = process.IsSuspicious
+                });
+            }
+            await context.SaveChangesAsync();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Error saving process readings");
+        }
+    }
+}

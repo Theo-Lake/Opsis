@@ -19,6 +19,7 @@ public class CpuService
 
     public CpuReading Collect()
     {
+        _cpuCollector.Refresh();
         float usage = _cpuCollector.GetUsage();
         float[] perCoreUsage =  _cpuCollector.GetPerCoreUsage();
         float temperature = _cpuCollector.GetTemperature();

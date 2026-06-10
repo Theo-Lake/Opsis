@@ -2,6 +2,7 @@
 
 public interface ICpuCollector
 {
+    void Refresh();
     float GetUsage();
     float[] GetPerCoreUsage();
     float GetTemperature();

@@ -16,8 +16,9 @@ public class CpuAnalyzer
             Voltage = voltage,
             PowerDraw = powerDraw,
             FanSpeed = fanSpeed,
-            IsThrottling = temperature >= 90f && clockSpeed.Any(c => c < baseClock)
-            // temperature is above 90°C AND at least one core is running below its base clock speed.
+            IsThrottling = temperature >= 90f && clockSpeed.Any(c => c < baseClock),
+            TemperatureStatus = temperature >= 90 ? "Critical" : temperature >= 75 ? "High" : "Normal",
+            AverageClock = clockSpeed.Length > 0 ? clockSpeed.Average() : -1f
         };
     }
 }

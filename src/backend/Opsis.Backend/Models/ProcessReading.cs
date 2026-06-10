@@ -13,12 +13,15 @@ public class ProcessReading
     public int ParentPid { get; set; }
     public string ParentName { get; set; }
     public bool IsSigned { get; set; }
-    
+    public float RiskScore { get; set; }
+    public bool IsSuspicious { get; set; }
+
     // TODO: StartupPersistence — Phase 3, requires ETW
 
     public override string ToString()
     {
-        return $"[{Pid}] {Name} | CPU: {CpuUsage:F1}% | RAM: {RamUsage:F1}MB | GPU: {GpuUsage:F1}% | " +
-               $"Priority: {Priority} | Signed: {IsSigned} | Parent: {ParentName} ({ParentPid}) | Path: {Path}";
+        return $"\n [{Pid}] {Name} | CPU: {CpuUsage:F1}% | RAM: {RamUsage:F1}MB | GPU: {GpuUsage:F1}% | " +
+               $"\n Priority: {Priority} | Signed: {IsSigned} | Risk: {RiskScore:F0} | Suspicious: {IsSuspicious} | " +
+               $"\n Parent: {ParentName} ({ParentPid}) | Path: {Path}";
     }
 }

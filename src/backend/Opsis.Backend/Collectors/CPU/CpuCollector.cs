@@ -34,6 +34,12 @@ public class CpuCollector : ICpuCollector, IDisposable
         // Known LibreHardwareMonitor bug — revisit when library adds support for this CPU.
     }
 
+    public void Refresh()
+    {
+        foreach (var hardware in _computer.Hardware)
+            hardware.Update();
+    }
+
     // Returns the needed sensors for the CPU collection
     // IEnumerable allows for enumerating any type of data structure, list, array etc, and allows for methods like .Where .toList etc
     private IEnumerable<ISensor> GetSensors(SensorType type)
@@ -41,8 +47,6 @@ public class CpuCollector : ICpuCollector, IDisposable
         // Looping through all hardware components in CPU
         foreach (var hardware in _computer.Hardware)
         {
-            hardware.Update(); // Refreshes sensor readings for the current hardware
-            
             // Looping through all sensors in current hardware
             foreach (var sensor in hardware.Sensors)
             {
@@ -62,6 +66,7 @@ public class CpuCollector : ICpuCollector, IDisposable
                 return Convert.ToSingle(obj["MaxClockSpeed"]);
             }
 
+            _logger.LogInformation("Base clock could not be found (ManagementObjectSearcher Error), using standard of 3600.0");
             return 3600f;
         }
         catch (Exception e)
@@ -118,7 +123,7 @@ public class CpuCollector : ICpuCollector, IDisposable
                 .FirstOrDefault();
 
 
-            if (sensor?.Value != null) return sensor.Value ?? -1f;
+            if (sensor?.Value != null) return sensor.Value ?? -1f; //TODO doesnt this mean if its null it automatically returns -1f thus never passes to WMI fallback?
             
             // WMI fallback for unsupported hardware
             using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM MSAcpi_ThermalZoneTemperature");
@@ -197,8 +202,8 @@ public class CpuCollector : ICpuCollector, IDisposable
         {
             ISensor? sensor = GetSensors(SensorType.Power).Where(s => s.Name.Contains("CPU Package"))
                 .FirstOrDefault();
-        
-            return sensor?.Value ?? -1f;
+            float value = sensor?.Value ?? -1f;
+            return value <= 0f ? -1f : value;
         }
         catch (Exception e)
         {
@@ -230,8 +235,15 @@ public class CpuCollector : ICpuCollector, IDisposable
 
     public void Dispose()
     {
-        _cpuCounter.Dispose();
-        _computer.Close();
+        try
+        {
+            _cpuCounter.Dispose();
+            _computer.Close();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to dispose CPUCollector");
+        }
     }
     
 }

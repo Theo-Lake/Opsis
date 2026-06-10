@@ -2,5 +2,12 @@
 
 public interface IRamCollector
 {
+    float GetTotalRam();
+    float GetUsedRam();
+    float GetAvailableRam();
+    float GetPageFileUsed();
+    float GetPageFileTotal();
     
+    float GetPageFileAvailable();
+
 }
