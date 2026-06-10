@@ -7,10 +7,11 @@ using Opsis.Backend.Collectors.Processes;
 using Opsis.Backend.Collectors.RAM;
 using Opsis.Backend.Services;
 using Opsis.Backend.Storage;
+using Opsis.Backend.TransportServices;
 
-// Configures and starts the .NET generic host, registering Worker as the background service entry point.
-var builder = Host.CreateApplicationBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+
 builder.Services.AddHostedService<Worker>();
 
 // DI container creates the object once and reuses that same instance for the entire lifetime of the app.
@@ -37,5 +38,11 @@ builder.Services.AddDbContextFactory<OpsisDbContext>(options =>
     options.UseSqlite("Data Source=opsis.db"));
 builder.Services.AddSingleton<IStorageService, StorageService>();
 
-var host = builder.Build();
-host.Run();
+// SignalR for real-time telemetry push to frontend
+builder.Services.AddSignalR();
+
+var app = builder.Build();
+
+app.MapHub<TelemetryHub>("/telemetry");
+
+app.Run();

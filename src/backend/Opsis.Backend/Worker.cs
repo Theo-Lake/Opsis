@@ -1,11 +1,9 @@
 using System.Diagnostics;
-using Opsis.Backend.Analysis;
-using Opsis.Backend.Collectors.CPU;
-using Opsis.Backend.Collectors.GPU;
-using Opsis.Backend.Collectors.RAM;
+using Microsoft.AspNetCore.SignalR;
 using Opsis.Backend.Models;
 using Opsis.Backend.Services;
 using Opsis.Backend.Storage;
+using Opsis.Backend.TransportServices;
 
 namespace Opsis.Backend;
 
@@ -19,16 +17,18 @@ public class Worker : BackgroundService
     private readonly RamService _ramService;
     private readonly GpuService _gpuService;
     private readonly IStorageService _storageService;
+    private readonly IHubContext<TelemetryHub> _telemetryHub;
 
     // When worker is created, all classes inside are instantiated.
-    public Worker(ILogger<Worker> logger, CpuService cpuService, ProcessService processService, RamService ramService, GpuService gpuService, IStorageService storageService)
+    public Worker(ILogger<Worker> logger, CpuService cpuService, ProcessService processService, RamService ramService, GpuService gpuService, IStorageService storageService, IHubContext<TelemetryHub> telemetryHub)
     {
         _logger = logger;
         _cpuService = cpuService;
         _processService = processService;
         _ramService = ramService;
-        _gpuService =  gpuService;
+        _gpuService = gpuService;
         _storageService = storageService;
+        _telemetryHub = telemetryHub;
     }
 
     // Entry point for the background service. Runs until the host receives a shutdown signal.
@@ -104,6 +104,8 @@ public class Worker : BackgroundService
                 continue;
             }
             
+            await TelemetryHub.BroadcastAsync(_telemetryHub, cpuReading, ramReading, gpuReading, processReading);
+
             tickTimer.Stop();
             _logger.LogDebug("Worker tick completed in {ms}ms", tickTimer.ElapsedMilliseconds);
 
