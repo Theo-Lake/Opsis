@@ -1,0 +1,122 @@
+.topbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 18px 24px;
+	gap: 16px;
+	flex: 1;
+}
+
+.topbar-title {
+	font-family: 'Poppins', sans-serif;
+	font-size: 20px;
+	font-weight: 700;
+	color: #ffffff;
+	margin: 0;
+}
+
+/* ── Right ── */
+.topbar-right {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-shrink: 0;
+}
+
+/* Live pill — default (green) */
+.live-pill {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 12px;
+	border-radius: 999px;
+	background: rgba(34, 197, 94, 0.08);
+	border: 1px solid rgba(34, 197, 94, 0.3);
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 500;
+	color: #ffffff;
+	white-space: nowrap;
+	transition: background 0.2s, border-color 0.2s;
+}
+
+/* Live pill — paused (amber) */
+.live-pill.paused {
+	background: rgba(245, 158, 11, 0.08);
+	border-color: rgba(245, 158, 11, 0.4);
+}
+
+.live-pill.offline {
+	background: rgba(239, 68, 68, 0.08);
+	border-color: rgba(239, 68, 68, 0.35);
+}
+
+.live-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: #22c55e;
+	flex-shrink: 0;
+	transition: background 0.2s;
+}
+
+.live-pill.paused .live-dot {
+	background: #f59e0b;
+}
+
+.live-pill.offline .live-dot {
+	background: #ef4444;
+}
+
+.live-label {
+	color: #ffffff;
+}
+
+.live-divider {
+	color: rgba(255, 255, 255, 0.2);
+	font-size: 11px;
+}
+
+.live-ago {
+	color: rgba(255, 255, 255, 0.45);
+	font-size: 11px;
+	min-width: 44px;
+	display: inline-block;
+	text-align: center;
+}
+
+/* Pause button */
+.pause-btn {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 14px;
+	border-radius: 8px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	background: rgba(255, 255, 255, 0.06);
+	color: rgba(255, 255, 255, 0.7);
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background 0.15s, border-color 0.15s, color 0.15s;
+	white-space: nowrap;
+}
+
+.pause-btn:hover {
+	background: rgba(255, 255, 255, 0.1);
+	color: #ffffff;
+}
+
+/* Resume button — matches the blue in the image */
+.pause-btn.resume {
+	background: rgba(47, 107, 255, 0.12);
+	border-color: rgba(47, 107, 255, 0.5);
+	color: #7aa9ff;
+}
+
+.pause-btn.resume:hover {
+	background: rgba(47, 107, 255, 0.2);
+	border-color: rgba(47, 107, 255, 0.7);
+	color: #ffffff;
+}

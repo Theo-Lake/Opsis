@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.SignalR;
+using Opsis.Backend.Collectors;
 using Opsis.Backend.Models;
 using Opsis.Backend.Services;
 using Opsis.Backend.Storage;
@@ -10,25 +11,27 @@ namespace Opsis.Backend;
 // Main background service — orchestrates all collectors and analyzers on a fixed interval.
 public class Worker : BackgroundService
 {
-    // Reserving variable on the class
     private readonly ILogger<Worker> _logger;
+    private readonly LhmComputer _lhm;
     private readonly CpuService _cpuService;
     private readonly ProcessService _processService;
     private readonly RamService _ramService;
     private readonly GpuService _gpuService;
     private readonly IStorageService _storageService;
     private readonly IHubContext<TelemetryHub> _telemetryHub;
+    private readonly MonitoringState _monitoringState;
 
-    // When worker is created, all classes inside are instantiated.
-    public Worker(ILogger<Worker> logger, CpuService cpuService, ProcessService processService, RamService ramService, GpuService gpuService, IStorageService storageService, IHubContext<TelemetryHub> telemetryHub)
+    public Worker(ILogger<Worker> logger, LhmComputer lhm, CpuService cpuService, ProcessService processService, RamService ramService, GpuService gpuService, IStorageService storageService, IHubContext<TelemetryHub> telemetryHub, MonitoringState monitoringState)
     {
         _logger = logger;
+        _lhm = lhm;
         _cpuService = cpuService;
         _processService = processService;
         _ramService = ramService;
         _gpuService = gpuService;
         _storageService = storageService;
         _telemetryHub = telemetryHub;
+        _monitoringState = monitoringState;
     }
 
     // Entry point for the background service. Runs until the host receives a shutdown signal.
@@ -37,9 +40,16 @@ public class Worker : BackgroundService
     {
         while (!stoppingToken.IsCancellationRequested)
         {
+            if (!_monitoringState.IsRunning)
+            {
+                try { await Task.Delay(500, stoppingToken); } catch (OperationCanceledException) { break; }
+                continue;
+            }
+
             var tickTimer = Stopwatch.StartNew();
 
-            //TODO call TelemetryHub method to send data to frontend.
+            // Update all LHM hardware sensors once — CPU and GPU collectors read from this shared state.
+            _lhm.Refresh();
 
             CpuReading? cpuReading = null;
             List<ProcessReading>? processReading = null;
@@ -104,7 +114,14 @@ public class Worker : BackgroundService
                 continue;
             }
             
-            await TelemetryHub.BroadcastAsync(_telemetryHub, cpuReading, ramReading, gpuReading, processReading);
+            try
+            {
+                await TelemetryHub.BroadcastAsync(_telemetryHub, cpuReading, ramReading, gpuReading, processReading);
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Error broadcasting telemetry.");
+            }
 
             tickTimer.Stop();
             _logger.LogDebug("Worker tick completed in {ms}ms", tickTimer.ElapsedMilliseconds);

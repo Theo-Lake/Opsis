@@ -12,6 +12,7 @@ public class GpuReading
     public string TemperatureStatus { get; set; }
     public float VRamUsagePercent { get; set; }
     public bool IsVRamPressure { get; set; }
+    public string GpuName { get; set; }
     
     
     public override string ToString()

@@ -1,0 +1,26 @@
+.stat-row {
+	display: flex;
+	gap: 14px;
+	flex-shrink: 0;
+}
+
+.stat-row .stat-card {
+	flex: 1;
+}
+
+.middle-row {
+	display: flex;
+	gap: 14px;
+	flex: 1;
+	min-height: 260px;
+}
+
+.middle-row .resource-chart {
+	flex: 0 0 60%;
+	min-height: 0;
+}
+
+.middle-row .activity-feed {
+	flex: 1;
+	min-height: 0;
+}

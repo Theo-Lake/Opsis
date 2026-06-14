@@ -19,7 +19,6 @@ public class GpuService
 
     public GpuReading Collect()
     {
-        _gpuCollector.Refresh();
         float usage = _gpuCollector.GetGpuUsage();
         float temperature = _gpuCollector.GetGpuTemperature();
         float clockSpeed = _gpuCollector.GetGpuClockSpeed();
@@ -27,7 +26,9 @@ public class GpuService
         float vRamUsage = _gpuCollector.GetVRamUsage();
         float vRamTotal = _gpuCollector.GetVRamTotal();
 
+        string gpuName = _gpuCollector.GetGpuName();
         GpuReading reading = _gpuAnalyzer.Analyze(usage, powerDraw, temperature, clockSpeed, vRamUsage, vRamTotal);
+        reading.GpuName = gpuName;
         return reading;
         
         //TODO maybe analysis should only be drawing analysis of data and adding ONLY new variables and the reading should be built here:

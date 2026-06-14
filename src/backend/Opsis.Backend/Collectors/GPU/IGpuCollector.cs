@@ -9,6 +9,5 @@ public interface IGpuCollector
     float GetGpuTemperature();
     float GetGpuClockSpeed();
     float GetGpuPowerDraw();
-    
-    //TODO add more later and check if these are the most important ones for optimisation
+    string GetGpuName();
 }

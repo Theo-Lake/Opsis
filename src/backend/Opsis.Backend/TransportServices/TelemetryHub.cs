@@ -3,19 +3,30 @@ using Opsis.Backend.Models;
 
 namespace Opsis.Backend.TransportServices;
 
-// SignalR hub — frontend connects to /telemetry and receives live readings pushed from Worker.
 public class TelemetryHub : Hub
 {
-    // Called by Worker each tick to broadcast readings to all connected frontend clients.
+    private readonly MonitoringState _state;
+
+    public TelemetryHub(MonitoringState state)
+    {
+        _state = state;
+    }
+
     public static async Task BroadcastAsync(IHubContext<TelemetryHub> context,
         CpuReading cpu, RamReading ram, GpuReading gpu, List<ProcessReading> processes)
     {
-        await context.Clients.All.SendAsync("ReceiveTelemetry", new
-        {
-            cpu,
-            ram,
-            gpu,
-            processes
-        });
+        await context.Clients.All.SendAsync("ReceiveTelemetry", new { cpu, ram, gpu, processes });
+    }
+
+    public Task StopMonitoring()
+    {
+        _state.IsRunning = false;
+        return Task.CompletedTask;
+    }
+
+    public Task StartMonitoring()
+    {
+        _state.IsRunning = true;
+        return Task.CompletedTask;
     }
 }

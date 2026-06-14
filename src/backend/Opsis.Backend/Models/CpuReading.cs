@@ -14,6 +14,8 @@ public class CpuReading
     public bool IsThrottling {get; set;}
     public string TemperatureStatus { get; set; }
     public float AverageClock { get; set; }
+    public string ProcessorName { get; set; }
+    public int PCoreCount { get; set; } // -1 = no P/E distinction (AMD, older Intel)
     
     public override string ToString()
     {

@@ -1,51 +1,37 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
-import "./App.css";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
+import Splash from "./pages/splash";
+import Overview from "./pages/monitor/overview/overview";
+import CPU from "./pages/monitor/cpu/cpu";
+import RAM from "./pages/monitor/ram/ram";
+import Processes from "./pages/monitor/processes/processes";
+import GPU from "./pages/monitor/gpu/gpu";
+import Priorities from "./pages/monitor/priorities/priorities";
+import Modes from "./pages/monitor/modes/modes";
+import Risk from "./pages/monitor/risk/risk";
+import Analytics from "./pages/monitor/analytics/analytics";
+import Settings from "./pages/account/settings/settings";
+import { TelemetryProvider } from "./context/TelemetryContext";
 
 function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
-
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
-
-  return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
-
-      <div className="row">
-        <a href="https://vitejs.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://reactjs.org" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
-    </main>
-  );
+	return (
+		<TelemetryProvider>
+			<MemoryRouter>
+				<Routes>
+					<Route path="/" element={<Splash />} />
+					<Route path="/overview" element={<Overview />} />
+					<Route path="/cpu" element={<CPU />} />
+					<Route path="/ram" element={<RAM />} />
+					<Route path="/processes" element={<Processes />} />
+					<Route path="/gpu" element={<GPU />} />
+					<Route path="/priorities" element={<Priorities />} />
+					<Route path="/modes" element={<Modes />} />
+					<Route path="/risk" element={<Risk />} />
+					<Route path="/analytics" element={<Analytics />} />
+					<Route path="/settings" element={<Settings />} />
+				</Routes>
+			</MemoryRouter>
+		</TelemetryProvider>
+	);
 }
 
 export default App;

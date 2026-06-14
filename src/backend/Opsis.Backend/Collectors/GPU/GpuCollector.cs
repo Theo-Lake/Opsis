@@ -1,23 +1,18 @@
 ﻿using System.Management;
 using LibreHardwareMonitor.Hardware;
+using Opsis.Backend.Collectors;
 
 namespace Opsis.Backend.Collectors.GPU;
 
 public class GpuCollector : IGpuCollector, IDisposable
 {
-
     private readonly ILogger<GpuCollector> _logger;
-    private readonly Computer _computer;
-    public GpuCollector(ILogger<GpuCollector> logger)
+    private readonly LhmComputer _lhm;
+
+    public GpuCollector(ILogger<GpuCollector> logger, LhmComputer lhm)
     {
         _logger = logger;
-        _computer = new Computer
-        {
-            IsGpuEnabled = true,
-            //TODO check if anything else is needed.
-        };
-        
-        _computer.Open();
+        _lhm = lhm;
     }
 
     public float GetGpuUsage()
@@ -109,24 +104,40 @@ public class GpuCollector : IGpuCollector, IDisposable
         }
     }
     
-    public void Refresh()
+    public string GetGpuName()
     {
-        foreach (var hardware in _computer.Hardware)
-            hardware.Update();
+        try
+        {
+            var gpu = _lhm.Computer.Hardware
+                .FirstOrDefault(h => h.HardwareType == HardwareType.GpuNvidia
+                                  || h.HardwareType == HardwareType.GpuAmd
+                                  || h.HardwareType == HardwareType.GpuIntel);
+            var name = gpu?.Name?.Trim() ?? "-1";
+            name = System.Text.RegularExpressions.Regex.Replace(name, @"NVIDIA GeForce ", "");
+            name = System.Text.RegularExpressions.Regex.Replace(name, @"AMD Radeon ", "");
+            name = System.Text.RegularExpressions.Regex.Replace(name, @"Intel Arc ", "Arc ");
+            name = System.Text.RegularExpressions.Regex.Replace(name, @"\s*Laptop GPU", "");
+            name = System.Text.RegularExpressions.Regex.Replace(name, @"\s*Mobile", "");
+            return name.Trim();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to get GPU name");
+            return "-1";
+        }
     }
 
-    // HELPER METHODS ---------------------------------
+    // Refresh is now delegated to the shared LhmComputer — calling it here updates both CPU and GPU sensors.
+    public void Refresh() => _lhm.Refresh();
+
     private IEnumerable<ISensor> GetSensors(SensorType type)
     {
-        foreach (var hardware in _computer.Hardware)
+        foreach (var hardware in _lhm.Computer.Hardware)
             foreach (var sensor in hardware.Sensors)
                 if (sensor.SensorType == type) yield return sensor;
     }
 
-    public void Dispose()
-    {
-        _computer.Close();
-    }
+    public void Dispose() { }
 
 }
 

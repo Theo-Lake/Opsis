@@ -1,0 +1,52 @@
+.resource-chart {
+	display: flex;
+	flex-direction: column;
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 12px;
+	padding: 16px 18px;
+	gap: 12px;
+	flex: 1;
+}
+
+.resource-chart-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+}
+
+.resource-chart-title {
+	font-family: 'Poppins', sans-serif;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: rgba(255, 255, 255, 0.3);
+}
+
+.resource-chart-legend {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.45);
+}
+
+.legend-dot {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	margin-right: 4px;
+}
+
+.resource-chart-nodata {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: 1;
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.2);
+}

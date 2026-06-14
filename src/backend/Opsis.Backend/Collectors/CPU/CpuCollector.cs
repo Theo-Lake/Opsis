@@ -1,59 +1,37 @@
 ﻿using System.Diagnostics;
 using System.Management;
 using LibreHardwareMonitor.Hardware;
+using Opsis.Backend.Collectors;
 
 namespace Opsis.Backend.Collectors.CPU;
 
 public class CpuCollector : ICpuCollector, IDisposable
 {
     private readonly PerformanceCounter _cpuCounter;
-    private readonly Computer _computer;
+    private readonly LhmComputer _lhm;
     private readonly float _baseClock;
-    
-    private readonly ILogger<CpuCollector> _logger;
-    
-    //Constructor
 
-    public CpuCollector(ILogger<CpuCollector> logger)
+    private readonly ILogger<CpuCollector> _logger;
+
+    public CpuCollector(ILogger<CpuCollector> logger, LhmComputer lhm)
     {
         _logger = logger;
-        // CPU Performance (Usage Counter)
+        _lhm = lhm;
         _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
         _cpuCounter.NextValue(); // First reading is always 0.
-
-        // Hardware Monitor Object meant to only Monitor the CPU.
-        _computer = new Computer
-        {
-            IsCpuEnabled = true,
-            IsMotherboardEnabled = true,
-        };
-        _computer.Open(); // Starts monitoring
-
         _baseClock = GetBaseClock();
         // TODO: Temperature, clock, and voltage sensors return null on i9-13950HX (Raptor Lake HX).
         // Known LibreHardwareMonitor bug — revisit when library adds support for this CPU.
     }
 
-    public void Refresh()
-    {
-        foreach (var hardware in _computer.Hardware)
-            hardware.Update();
-    }
+    // Refresh is now called on LhmComputer once per tick — do not call it here directly.
+    public void Refresh() => _lhm.Refresh();
 
-    // Returns the needed sensors for the CPU collection
-    // IEnumerable allows for enumerating any type of data structure, list, array etc, and allows for methods like .Where .toList etc
     private IEnumerable<ISensor> GetSensors(SensorType type)
     {
-        // Looping through all hardware components in CPU
-        foreach (var hardware in _computer.Hardware)
-        {
-            // Looping through all sensors in current hardware
+        foreach (var hardware in _lhm.Computer.Hardware)
             foreach (var sensor in hardware.Sensors)
-            {
-                // filtering to only the needed sensor. Yield returns one sensor at a time (memory efficient)
-                if(sensor.SensorType == type) yield return sensor;
-            }
-        }
+                if (sensor.SensorType == type) yield return sensor;
     }
 
     public float GetBaseClock()
@@ -213,6 +191,56 @@ public class CpuCollector : ICpuCollector, IDisposable
 
     }
 
+    public int GetPCoreCount()
+    {
+        try
+        {
+            // Log all clock sensor names so we can see what LHM calls them on this CPU.
+            var allClockSensors = GetSensors(SensorType.Clock).ToList();
+            foreach (var s in allClockSensors)
+                _logger.LogInformation("Clock sensor: {Name}", s.Name);
+
+            var pCores = allClockSensors
+                .Where(s => s.Name.Contains("P-Core"))
+                .Select(s => s.Name)
+                .Distinct()
+                .Count();
+
+            return pCores > 0 ? pCores : -1;
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to get P-core count");
+            return -1;
+        }
+    }
+
+    public string GetProcessorName()
+    {
+        try
+        {
+            using var searcher = new ManagementObjectSearcher("SELECT Name FROM Win32_Processor");
+            foreach (ManagementObject obj in searcher.Get())
+            {
+                var name = obj["Name"]?.ToString()?.Trim() ?? "-1";
+                // Strip verbose Intel/AMD prefixes, e.g. "13th Gen Intel(R) Core(TM) i9-13950HX @ 2.20GHz" → "i9-13950HX"
+                name = System.Text.RegularExpressions.Regex.Replace(name, @"\s*@.*$", "");        // remove "@ XGHz"
+                name = System.Text.RegularExpressions.Regex.Replace(name, @"\d+th Gen\s+", "");  // remove "13th Gen "
+                name = System.Text.RegularExpressions.Regex.Replace(name, @"Intel\(R\)\s+", ""); // remove "Intel(R) "
+                name = System.Text.RegularExpressions.Regex.Replace(name, @"AMD\s+", "");        // remove "AMD "
+                name = System.Text.RegularExpressions.Regex.Replace(name, @"Core\(TM\)\s+", ""); // remove "Core(TM) "
+                name = System.Text.RegularExpressions.Regex.Replace(name, @"Ryzen\s+\d+\s+", "Ryzen "); // shorten Ryzen
+                return name.Trim();
+            }
+            return "-1";
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "Failed to get processor name");
+            return "-1";
+        }
+    }
+
     public float GetFanSpeed()
     {   
         //TODO fix
@@ -231,19 +259,10 @@ public class CpuCollector : ICpuCollector, IDisposable
     }          
     
     
-    // Releases Windows hardware resources when the service shuts down.
-
     public void Dispose()
     {
-        try
-        {
-            _cpuCounter.Dispose();
-            _computer.Close();
-        }
-        catch (Exception e)
-        {
-            _logger.LogError(e, "Failed to dispose CPUCollector");
-        }
+        try { _cpuCounter.Dispose(); }
+        catch (Exception e) { _logger.LogError(e, "Failed to dispose CpuCollector"); }
     }
     
 }

@@ -19,7 +19,6 @@ public class CpuService
 
     public CpuReading Collect()
     {
-        _cpuCollector.Refresh();
         float usage = _cpuCollector.GetUsage();
         float[] perCoreUsage =  _cpuCollector.GetPerCoreUsage();
         float temperature = _cpuCollector.GetTemperature();
@@ -28,8 +27,12 @@ public class CpuService
         float voltage =  _cpuCollector.GetVoltage();
         float fanSpeed = _cpuCollector.GetFanSpeed();
         float baseClock = _cpuCollector.GetBaseClock();
-        
+        string processorName = _cpuCollector.GetProcessorName();
+        int pCoreCount = _cpuCollector.GetPCoreCount();
+
         CpuReading reading = _cpuAnalyzer.Analyze(usage, perCoreUsage, temperature, powerDraw, clockSpeed,  voltage, fanSpeed, baseClock);
+        reading.ProcessorName = processorName;
+        reading.PCoreCount = pCoreCount;
         return reading;
     }
 }

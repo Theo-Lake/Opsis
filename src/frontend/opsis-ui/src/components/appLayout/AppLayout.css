@@ -1,0 +1,72 @@
+.app-root {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	overflow: hidden;
+	background: #080b14;
+}
+
+/* Single header spanning full width */
+.app-header {
+	display: flex;
+	align-items: center;
+	flex-shrink: 0;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.app-header-brand {
+	width: 168px;
+	flex-shrink: 0;
+	padding: 0 16px;
+	border-right: 1px solid rgba(255, 255, 255, 0.06);
+	display: flex;
+	align-items: center;
+}
+
+/* Body row below header */
+.app-body {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.app-content {
+	flex: 1;
+	min-height: 0;
+	padding: 24px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	overflow-y: auto;
+	scrollbar-width: none;        /* Firefox */
+	-ms-overflow-style: none;     /* legacy Edge */
+}
+
+.app-content::-webkit-scrollbar {
+	display: none;                /* Chromium / WebView2 */
+}
+
+.pause-banner {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 14px 18px;
+	border-radius: 10px;
+	border: 1px solid rgba(245, 158, 11, 0.35);
+	background: rgba(245, 158, 11, 0.07);
+	color: #f59e0b;
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	line-height: 1.5;
+	flex-shrink: 0;
+}
+
+.pause-banner svg {
+	flex-shrink: 0;
+	margin-top: 2px;
+}
+
+.pause-banner strong {
+	font-weight: 600;
+}

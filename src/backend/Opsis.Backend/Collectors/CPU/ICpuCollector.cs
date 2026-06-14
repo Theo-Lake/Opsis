@@ -11,6 +11,6 @@ public interface ICpuCollector
     float GetPowerDraw();
     float GetFanSpeed();
     float GetBaseClock();
-
-
+    string GetProcessorName();
+    int GetPCoreCount();
 }
