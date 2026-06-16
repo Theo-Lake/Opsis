@@ -1,0 +1,73 @@
+.allocation-map {
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 12px;
+	padding: 16px 18px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.allocation-map-title {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.allocation-pill {
+	display: flex;
+	height: 16px;
+	border-radius: 999px;
+	overflow: hidden;
+	gap: 2px;
+}
+
+.allocation-pill-segment {
+	height: 100%;
+	min-width: 2px;
+	transition: width 0.5s ease;
+}
+
+.allocation-legend {
+	display: flex;
+	gap: 10px;
+}
+
+.allocation-legend-item {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px;
+	background: rgba(255, 255, 255, 0.03);
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 10px;
+}
+
+.allocation-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	flex-shrink: 0;
+}
+
+.allocation-gb {
+	font-family: 'Poppins', sans-serif;
+	font-size: 15px;
+	font-weight: 700;
+	color: rgba(255, 255, 255, 0.9);
+}
+
+.allocation-label {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.allocation-nodata {
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.2);
+}

@@ -14,6 +14,11 @@ public class RamReading
     public float PageFileAvailableGb { get; set; }
     public string Pressure { get; set; }
     public bool IsPageFileActive { get; set; }
+
+    // Allocation breakdown for the map — derived from perf counters.
+    public float CacheGb { get; set; }   // file-system cache (standby)
+    public float KernelGb { get; set; }  // kernel paged + non-paged pools
+    public float AppsGb { get; set; }    // derived: used - cache - kernel
     
     public override string ToString()
     {

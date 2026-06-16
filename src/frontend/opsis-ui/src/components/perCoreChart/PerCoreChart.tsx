@@ -23,9 +23,10 @@ export interface CoreSnapshot {
 
 interface PerCoreChartProps {
 	data?: CoreSnapshot[];
+	title?: string;
 }
 
-export default function PerCoreChart({ data }: PerCoreChartProps) {
+export default function PerCoreChart({ data, title = "CPU core average" }: PerCoreChartProps) {
 	const hasData = data && data.length > 0;
 
 	const yMax = hasData
@@ -36,7 +37,7 @@ export default function PerCoreChart({ data }: PerCoreChartProps) {
 	return (
 		<div className="per-core-chart">
 			<div className="per-core-chart-header">
-				<span className="per-core-chart-title">CPU core average</span>
+				<span className="per-core-chart-title">{title}</span>
 			</div>
 
 			{hasData ? (

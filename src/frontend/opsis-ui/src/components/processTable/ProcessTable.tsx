@@ -1,28 +1,58 @@
+import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import "./ProcessTable.css";
 
-export type Priority = "Normal" | "Boosted" | "Throttled" | "Deferred";
+export type SortCol = "pid" | "cpu" | "ram" | "priority" | "risk";
+
+export type Priority = "Idle" | "Below Normal" | "Normal" | "Above Normal" | "High" | "Real Time" | "Protected";
 export type RiskLevel = "Low" | "Med" | "High";
 
 export interface ProcessEntry {
-	pid:        number;
-	name:       string;
-	cpu:        number;
-	ram:        string;
-	priority:   Priority;
-	risk:       { level: RiskLevel; score: number };
-	nameColor?: string;
-	pinned?:    boolean;
+	pid:           number;
+	name:          string;
+	cpu:           number;
+	ram:           string;
+	priority:      Priority;
+	risk:          { level: RiskLevel; score: number };
+	nameColor?:    string;
+	pinned?:       boolean;
+	depth?:        number;
+	path?:         string;
+	isSuspicious?: boolean;
+	isSigned?:     boolean;
+	parentName?:   string;
+	parentPid?:    number;
+	gpuUsage?:     number;
 }
 
 interface ProcessTableProps {
-	processes?: ProcessEntry[];
+	processes?:   ProcessEntry[];
+	loading?:     boolean;
+	selectedPid?: number;
+	onSelect?:    (p: ProcessEntry) => void;
+	sortBy?:      SortCol;
+	sortDir?:     "asc" | "desc";
+	onSort?:      (col: SortCol) => void;
+	grouped?:     boolean;
 }
 
 const PRIORITY_COLOR: Record<Priority, string> = {
-	Normal:    "rgba(255,255,255,0.35)",
-	Boosted:   "#3b82f6",
-	Throttled: "#f97316",
-	Deferred:  "rgba(255,255,255,0.2)",
+	"Idle":         "#4ade80",
+	"Below Normal": "#94a3b8",
+	"Normal":       "rgba(255,255,255,0.4)",
+	"Above Normal": "#fbbf24",
+	"High":         "#f97316",
+	"Real Time":    "#ef4444",
+	"Protected":    "rgba(255,255,255,0.2)",
+};
+
+const PRIORITY_BG: Record<Priority, string> = {
+	"Idle":         "rgba(74,222,128,0.08)",
+	"Below Normal": "rgba(148,163,184,0.10)",
+	"Normal":       "rgba(255,255,255,0.05)",
+	"Above Normal": "rgba(251,191,36,0.12)",
+	"High":         "rgba(249,115,22,0.12)",
+	"Real Time":    "rgba(239,68,68,0.15)",
+	"Protected":    "rgba(255,255,255,0.04)",
 };
 
 const RISK_COLOR: Record<RiskLevel, string> = {
@@ -37,64 +67,131 @@ const RISK_TEXT: Record<RiskLevel, string> = {
 	High: "#ef4444",
 };
 
-export default function ProcessTable({ processes }: ProcessTableProps) {
+export default function ProcessTable({ processes, loading, selectedPid, onSelect, sortBy, sortDir, onSort, grouped }: ProcessTableProps) {
 	const hasData = processes && processes.length > 0;
+
+	function SortIcon({ col }: { col: SortCol }) {
+		if (sortBy !== col) return <ChevronsUpDown size={11} className="sort-icon sort-icon-idle" />;
+		return sortDir === "asc"
+			? <ChevronUp   size={11} className="sort-icon sort-icon-active" />
+			: <ChevronDown size={11} className="sort-icon sort-icon-active" />;
+	}
+
+	function SortHeader({ col, label }: { col: SortCol; label: string }) {
+		return (
+			<button className={`process-sort-header${sortBy === col ? " active" : ""}`} onClick={() => onSort?.(col)}>
+				{label}<SortIcon col={col} />
+			</button>
+		);
+	}
+
+	function ProcessRow({ p, isRoot = false }: { p: ProcessEntry; isRoot?: boolean }) {
+		return (
+			<div
+				className={`process-row${p.pid === selectedPid ? " selected" : ""}${isRoot ? " process-row-root" : ""}`}
+				onClick={() => onSelect?.(p)}
+			>
+				<span className="process-name" style={{ color: p.nameColor }}>
+					{(p.depth ?? 0) > 0 && (
+						<span className="process-tree-indent" style={{ paddingLeft: (p.depth ?? 0) * 16 }}>
+							<span className="process-tree-line" />
+						</span>
+					)}
+					{p.pinned && <span className="process-pin">✦</span>}
+					<span className="process-name-text" title={p.name}>{p.name}</span>
+				</span>
+
+				<span className="process-pid">{p.pid}</span>
+
+				<span className="process-cpu">
+					<span className="cpu-bar-track">
+						<span className="cpu-bar-fill" style={{ width: `${Math.min(p.cpu, 100)}%` }} />
+					</span>
+					<span className="cpu-pct">{p.cpu}%</span>
+				</span>
+
+				<span className="process-ram">{p.ram}</span>
+
+				<span className="process-priority" style={{ color: PRIORITY_COLOR[p.priority], background: PRIORITY_BG[p.priority] }}>
+					{p.priority}
+				</span>
+
+				<span className="process-risk" style={{ background: RISK_COLOR[p.risk.level], color: RISK_TEXT[p.risk.level] }}>
+					{p.risk.level} · {p.risk.score}
+				</span>
+			</div>
+		);
+	}
+
+	// Split flat list into groups at every depth=0 boundary
+	function toGroups(flat: ProcessEntry[]): ProcessEntry[][] {
+		const groups: ProcessEntry[][] = [];
+		let current: ProcessEntry[] = [];
+		for (const p of flat) {
+			if ((p.depth ?? 0) === 0 && current.length > 0) {
+				groups.push(current);
+				current = [];
+			}
+			current.push(p);
+		}
+		if (current.length > 0) groups.push(current);
+		return groups;
+	}
+
+	const header = (
+		<div className="process-table-header">
+			<span>PROCESS</span>
+			<SortHeader col="pid"      label="PID"      />
+			<SortHeader col="cpu"      label="CPU"      />
+			<SortHeader col="ram"      label="RAM"      />
+			<SortHeader col="priority" label="PRIORITY" />
+			<SortHeader col="risk"     label="RISK"     />
+		</div>
+	);
+
+	if (!hasData) {
+		return (
+			<div className="process-table">
+				{header}
+				<div className="process-table-nodata">
+					{loading ? (
+						<><span className="process-table-spinner" /><span>Collecting cache...</span></>
+					) : (
+						<span>no data</span>
+					)}
+				</div>
+			</div>
+		);
+	}
+
+	if (grouped) {
+		const groups = toGroups(processes!);
+		return (
+			<div className="process-table">
+				{header}
+				<div className="process-groups">
+					{groups.map((group) => {
+						const hasChildren = group.length > 1;
+						return (
+							<div key={group[0].pid} className={`process-group${hasChildren ? " process-group--multi" : ""}`}>
+								<ProcessRow p={group[0]} isRoot />
+								{group.slice(1).map(child => (
+									<ProcessRow key={child.pid} p={child} />
+								))}
+							</div>
+						);
+					})}
+				</div>
+			</div>
+		);
+	}
 
 	return (
 		<div className="process-table">
-			<div className="process-table-header">
-				<span>PROCESS</span>
-				<span>PID</span>
-				<span>CPU</span>
-				<span>RAM</span>
-				<span>PRIORITY</span>
-				<span>RISK</span>
+			{header}
+			<div className="process-table-body">
+				{processes!.map(p => <ProcessRow key={p.pid} p={p} />)}
 			</div>
-
-			{hasData ? (
-				<div className="process-table-body">
-					{processes.map(p => (
-						<div key={p.pid} className="process-row">
-
-							<span className="process-name" style={{ color: p.nameColor }}>
-								{p.pinned && <span className="process-pin">✦</span>}
-								<span className="process-name-text" title={p.name}>{p.name}</span>
-							</span>
-
-							<span className="process-pid">{p.pid}</span>
-
-							<span className="process-cpu">
-								<span className="cpu-bar-track">
-									<span
-										className="cpu-bar-fill"
-										style={{ width: `${Math.min(p.cpu, 100)}%` }}
-									/>
-								</span>
-								<span className="cpu-pct">{p.cpu}%</span>
-							</span>
-
-							<span className="process-ram">{p.ram}</span>
-
-							<span className="process-priority" style={{ color: PRIORITY_COLOR[p.priority] }}>
-								{p.priority}
-							</span>
-
-							<span
-								className="process-risk"
-								style={{
-									background: RISK_COLOR[p.risk.level],
-									color: RISK_TEXT[p.risk.level],
-								}}
-							>
-								{p.risk.level} · {p.risk.score}
-							</span>
-
-						</div>
-					))}
-				</div>
-			) : (
-				<div className="process-table-nodata">no data</div>
-			)}
 		</div>
 	);
 }

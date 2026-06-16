@@ -28,7 +28,11 @@ public class RamService
         float pageFileUsedPercentage  = pageFileUsedGb / pageFileTotalGb * 100;
         float pageFileAvailableGb = pageFileTotalGb - pageFileUsedGb;
 
-        RamReading reading = _ramAnalyzer.Analyze(totalGb, usedGb, availableGb, usagePercentage, pageFileUsedGb, pageFileTotalGb, pageFileUsedPercentage, pageFileAvailableGb);
+        float cacheGb  = _ramCollector.GetCacheGb();
+        float kernelGb = _ramCollector.GetKernelGb();
+        float appsGb   = Math.Max(0f, usedGb - cacheGb - kernelGb);
+
+        RamReading reading = _ramAnalyzer.Analyze(totalGb, usedGb, availableGb, usagePercentage, pageFileUsedGb, pageFileTotalGb, pageFileUsedPercentage, pageFileAvailableGb, cacheGb, kernelGb, appsGb);
 
         return reading;
     }

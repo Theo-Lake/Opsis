@@ -2,6 +2,8 @@
 using System.Diagnostics;
 using System.Management;
 using System.Security.Cryptography.X509Certificates;
+using Opsis.Backend.Native;
+
 
 namespace Opsis.Backend.Collectors.Processes;
 
@@ -125,8 +127,28 @@ public class ProcessCollector : IProcessCollector
     // HELPER METHODS --------------------------------------------------------
     private string TryGetPriority(Process process)
     {
-        try { return process.PriorityClass.ToString(); }
-        catch { return "Unknown"; }
+        IntPtr handle = NativeMethods.OpenProcess(
+            NativeMethods.PROCESS_QUERY_LIMITED_INFORMATION, false, process.Id);
+
+        if (handle == IntPtr.Zero) return "Unknown";
+
+        try
+        {
+            return NativeMethods.GetPriorityClass(handle) switch
+            {
+                0x00000040 => "Idle",
+                0x00004000 => "BelowNormal",
+                0x00000020 => "Normal",
+                0x00008000 => "AboveNormal",
+                0x00000080 => "High",
+                0x00000100 => "RealTime",
+                _ => "Unknown"
+            };
+        }
+        finally
+        {
+            NativeMethods.CloseHandle(handle);
+        }
     }
 
     private String GetProcessPath(Process prc)

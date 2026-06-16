@@ -7,6 +7,9 @@ public class RamCollector: IRamCollector, IDisposable
 {
     private readonly PerformanceCounter _ramCounter;
     private readonly PerformanceCounter _pageFileCounter;
+    private readonly PerformanceCounter _cacheCounter;
+    private readonly PerformanceCounter _nonPagedPoolCounter;
+    private readonly PerformanceCounter _pagedPoolCounter;
     private readonly ILogger<RamCollector> _logger;
 
     private readonly float _totalRamGb;
@@ -19,6 +22,12 @@ public class RamCollector: IRamCollector, IDisposable
         _ramCounter.NextValue();
         _pageFileCounter = new PerformanceCounter("Paging File", "% Usage", "_Total");
         _pageFileCounter.NextValue();
+        _cacheCounter = new PerformanceCounter("Memory", "Cache Bytes");
+        _cacheCounter.NextValue();
+        _nonPagedPoolCounter = new PerformanceCounter("Memory", "Pool Nonpaged Bytes");
+        _nonPagedPoolCounter.NextValue();
+        _pagedPoolCounter = new PerformanceCounter("Memory", "Pool Paged Bytes");
+        _pagedPoolCounter.NextValue();
 
         _totalRamGb = GetTotalRamFromWMI();
         _totalPageFileGb = GetTotalPageFileFromWMI();
@@ -102,6 +111,18 @@ public class RamCollector: IRamCollector, IDisposable
         }
     }
 
+    public float GetCacheGb()
+    {
+        try { return _cacheCounter.NextValue() / 1024f / 1024f / 1024f; }
+        catch (Exception e) { _logger.LogError(e, "Failed to get cache GB"); return 0f; }
+    }
+
+    public float GetKernelGb()
+    {
+        try { return (_nonPagedPoolCounter.NextValue() + _pagedPoolCounter.NextValue()) / 1024f / 1024f / 1024f; }
+        catch (Exception e) { _logger.LogError(e, "Failed to get kernel GB"); return 0f; }
+    }
+
     // HELPER METHODS --------------------------------------
 
     public float GetTotalPageFileFromWMI()
@@ -143,6 +164,9 @@ public class RamCollector: IRamCollector, IDisposable
         {
             _ramCounter.Dispose();
             _pageFileCounter.Dispose();
+            _cacheCounter.Dispose();
+            _nonPagedPoolCounter.Dispose();
+            _pagedPoolCounter.Dispose();
         }
         catch (Exception e)
         {

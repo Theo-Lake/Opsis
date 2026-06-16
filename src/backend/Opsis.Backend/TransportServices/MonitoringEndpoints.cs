@@ -1,0 +1,12 @@
+using Opsis.Backend.Services;
+
+namespace Opsis.Backend.TransportServices;
+
+public static class MonitoringEndpoints
+{
+    public static void MapMonitoringEndpoints(this WebApplication app)
+    {
+        app.MapGet("/api/monitoring/state", (MonitoringState state) =>
+            Results.Json(new { isRunning = state.IsRunning }));
+    }
+}

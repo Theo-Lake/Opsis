@@ -20,8 +20,13 @@ public class CpuCollector : ICpuCollector, IDisposable
         _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
         _cpuCounter.NextValue(); // First reading is always 0.
         _baseClock = GetBaseClock();
-        // TODO: Temperature, clock, and voltage sensors return null on i9-13950HX (Raptor Lake HX).
-        // Known LibreHardwareMonitor bug — revisit when library adds support for this CPU.
+        // TODO: CPU temp/clock/power/voltage all read null because Windows Memory Integrity
+        // (Core Isolation / HVCI) blocks LHM's Ring0 kernel driver — NOT a library bug, and NOT
+        // an elevation issue (process is confirmed elevated). Verified: Memory Integrity is ON.
+        // CPU load still works (OS-based) and GPU temps work (NVML, no driver needed). The WMI
+        // fallback in GetTemperature() returns a misleading static ~45C — this is the "stuck on 45".
+        // Proper fix needs an HVCI-compatible signed driver (like HWiNFO/Core Temp ship); interim
+        // is to show N/A in the UI when the sensor is null instead of the fake WMI value.
     }
 
     // Refresh is now called on LhmComputer once per tick — do not call it here directly.
@@ -195,12 +200,7 @@ public class CpuCollector : ICpuCollector, IDisposable
     {
         try
         {
-            // Log all clock sensor names so we can see what LHM calls them on this CPU.
-            var allClockSensors = GetSensors(SensorType.Clock).ToList();
-            foreach (var s in allClockSensors)
-                _logger.LogInformation("Clock sensor: {Name}", s.Name);
-
-            var pCores = allClockSensors
+            var pCores = GetSensors(SensorType.Clock)
                 .Where(s => s.Name.Contains("P-Core"))
                 .Select(s => s.Name)
                 .Distinct()

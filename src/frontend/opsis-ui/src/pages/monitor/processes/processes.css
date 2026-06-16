@@ -1,0 +1,131 @@
+.processes-page {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+/* Search bar */
+.process-search-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+
+.process-search-icon {
+	position: absolute;
+	left: 14px;
+	color: rgba(255, 255, 255, 0.3);
+	pointer-events: none;
+}
+
+.process-search-input {
+	width: 100%;
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	border-radius: 10px;
+	padding: 10px 14px 10px 42px;
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.85);
+	outline: none;
+	transition: border-color 0.15s;
+}
+
+.process-search-input::placeholder {
+	color: rgba(255, 255, 255, 0.25);
+}
+
+.process-search-input:focus {
+	border-color: rgba(59, 130, 246, 0.4);
+}
+
+/* Filter chips row */
+.process-filters {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.process-filter-right {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+
+.process-count {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.3);
+	white-space: nowrap;
+}
+
+.chip-group.active {
+	border-color: rgba(139, 92, 246, 0.5);
+	background: rgba(139, 92, 246, 0.12);
+	color: #a78bfa;
+}
+
+.process-filter-sep {
+	width: 1px;
+	height: 20px;
+	background: rgba(255, 255, 255, 0.1);
+	margin: 0 4px;
+	flex-shrink: 0;
+}
+
+.process-chip {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 11px;
+	border-radius: 8px;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	background: rgba(255, 255, 255, 0.04);
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 500;
+	color: rgba(255, 255, 255, 0.45);
+	cursor: pointer;
+	transition: background 0.12s, border-color 0.12s, color 0.12s;
+	white-space: nowrap;
+}
+
+.process-chip:hover {
+	background: rgba(255, 255, 255, 0.08);
+	color: rgba(255, 255, 255, 0.7);
+}
+
+.process-chip.active.chip-suspicious {
+	border-color: rgba(239, 68, 68, 0.5);
+	background: rgba(239, 68, 68, 0.1);
+	color: #ef4444;
+}
+
+.process-chip.active.chip-unsigned {
+	border-color: rgba(245, 158, 11, 0.45);
+	background: rgba(245, 158, 11, 0.1);
+	color: #f59e0b;
+}
+
+.process-chip.active.chip-noparent {
+	border-color: rgba(59, 130, 246, 0.45);
+	background: rgba(59, 130, 246, 0.1);
+	color: #7aa9ff;
+}
+
+/* Count badge inside chip */
+.process-chip-count {
+	background: rgba(255, 255, 255, 0.12);
+	border-radius: 4px;
+	padding: 1px 5px;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 1.4;
+}
+
+.process-chip.active .process-chip-count {
+	background: rgba(255, 255, 255, 0.18);
+	color: rgba(255, 255, 255, 0.9);
+}

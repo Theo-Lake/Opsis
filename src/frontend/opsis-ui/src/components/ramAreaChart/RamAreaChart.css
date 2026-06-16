@@ -1,0 +1,27 @@
+.ram-area-chart {
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 12px;
+	padding: 12px 13px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	height: 200px;
+}
+
+.ram-area-chart-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.85);
+	font-family: 'Poppins', sans-serif; 
+} /*TODO fix font not working */
+
+.ram-area-chart-nodata {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 200px;
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.2);
+}

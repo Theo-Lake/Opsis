@@ -1,0 +1,28 @@
+/* Scoped to the CPU page so the global .middle-row / .bottom-row tweaks here
+   don't bleed into other pages (e.g. the Overview's 60/40 chart split). */
+.cpu-page {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	flex: 1;
+	min-height: 0;
+}
+
+.cpu-page .middle-row {
+	min-height: 240px;
+}
+
+.cpu-page .middle-row .per-core-chart {
+	flex: 1;
+	min-height: 0;
+}
+
+.cpu-page .bottom-row {
+	display: flex;
+	gap: 14px;
+	flex-shrink: 0;
+}
+
+.cpu-page .bottom-row .per-core-load {
+	flex: 1;
+}

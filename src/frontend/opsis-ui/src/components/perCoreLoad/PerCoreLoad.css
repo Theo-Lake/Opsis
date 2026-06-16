@@ -1,0 +1,87 @@
+.per-core-load {
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 12px;
+	padding: 16px 18px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-width: 0;
+}
+
+.per-core-load-header {
+	flex-shrink: 0;
+}
+
+.per-core-load-title {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+/* Scrollable row — cores never wrap, scroll horizontally */
+.per-core-load-grid {
+	display: flex;
+	flex-direction: row;
+	gap: 16px;
+	overflow-x: auto;
+	scrollbar-width: none;
+	-ms-overflow-style: none;
+	padding-bottom: 2px;
+}
+
+.per-core-load-grid::-webkit-scrollbar {
+	display: none;
+}
+
+.core-gauge {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+.core-gauge-label {
+	font-family: 'Poppins', sans-serif;
+	font-size: 10px;
+	font-weight: 500;
+	color: rgba(255, 255, 255, 0.3);
+	letter-spacing: 0.04em;
+}
+
+.core-gauge-track {
+	width: 8px;
+	height: 72px;
+	background: rgba(255, 255, 255, 0.06);
+	border-radius: 999px;
+	display: flex;
+	flex-direction: column-reverse;
+	overflow: hidden;
+	flex-shrink: 0;
+}
+
+.core-gauge-fill {
+	width: 100%;
+	border-radius: 999px;
+	transition: height 0.4s ease, background 0.3s;
+}
+
+.core-gauge-pct {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.per-core-load-nodata {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 30px;
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.2);
+}

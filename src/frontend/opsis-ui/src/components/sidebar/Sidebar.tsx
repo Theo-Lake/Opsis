@@ -1,7 +1,17 @@
 import { useNavigate, useLocation } from "react-router-dom";
 import {
-	LayoutDashboard, Cpu, MemoryStick, Activity,
-	Monitor, Target, Shield, BarChart2, Settings, Gamepad2, SlidersHorizontal,
+	LayoutDashboard,
+	Cpu,
+	MemoryStick,
+	Activity,
+	Monitor,
+	Target,
+	Shield,
+	BarChart2,
+	Settings,
+	Gamepad2,
+	SlidersHorizontal,
+	Brain,
 } from "lucide-react";
 import "./Sidebar.css";
 
@@ -9,26 +19,27 @@ const NAV = [
 	{
 		section: "MONITOR",
 		items: [
-			{ icon: LayoutDashboard,   label: "Overview",  path: "/overview"  },
-			{ icon: Cpu,               label: "CPU",       path: "/cpu"       },
-			{ icon: MemoryStick,       label: "RAM",       path: "/ram"       },
-			{ icon: Activity,          label: "Processes", path: "/processes" },
-			{ icon: Monitor,           label: "GPU",       path: "/gpu"       },
+			{ icon: LayoutDashboard, label: "Overview", path: "/overview" },
+			{ icon: Cpu, label: "CPU", path: "/cpu" },
+			{ icon: MemoryStick, label: "RAM", path: "/ram" },
+			{ icon: Activity, label: "Processes", path: "/processes" },
+			{ icon: Monitor, label: "GPU", path: "/gpu" },
 		],
 	},
 	{
 		section: "OPTIMISE",
 		items: [
-			{ icon: SlidersHorizontal, label: "Modes",      path: "/modes"      },
-			{ icon: Target,            label: "Priorities", path: "/priorities" },
-			{ icon: Shield,            label: "Risk",       path: "/risk"       },
+			{ icon: SlidersHorizontal, label: "Modes", path: "/modes" },
+			{ icon: Target, label: "Priorities", path: "/priorities" },
+			{ icon: Shield, label: "Risk", path: "/risk" },
 		],
 	},
 	{
 		section: "ANALYSE",
 		items: [
 			{ icon: BarChart2, label: "Analytics", path: "/analytics" },
-			{ icon: Settings,  label: "Settings",  path: "/settings"  },
+			{ icon: Brain, label: "Argus", path: "/argus" },
+			{ icon: Settings, label: "Settings", path: "/settings" },
 		],
 	},
 ];

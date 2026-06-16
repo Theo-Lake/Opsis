@@ -1,2 +1,168 @@
+import { useEffect, useRef, useState } from "react";
 import AppLayout from "../../../components/appLayout/AppLayout";
-export default function RAM()        { return <AppLayout title="RAM"        />; }
+import StatCard from "../../../components/statCard/StatCard";
+import MemoryRing from "../../../components/memoryRing/MemoryRing";
+import RamAreaChart, {
+	type RamSnapshot,
+} from "../../../components/ramAreaChart/RamAreaChart";
+import AllocationMap from "../../../components/allocationMap/AllocationMap";
+import PageFileCard from "../../../components/pageFileCard/PageFileCard";
+import TopRamConsumers from "../../../components/topRamConsumers/TopRamConsumers";
+import { useTelemetry } from "../../../context/TelemetryContext";
+import "./ram.css";
+
+interface RamStats {
+	avg1hr: number | null;
+	peakToday: number | null;
+	peakTimestamp: string | null;
+}
+
+function pressureColor(p: string | undefined) {
+	if (p === "Critical") return "#ef4444";
+	if (p === "High") return "#f97316";
+	if (p === "Medium") return "#f59e0b";
+	return "#22c55e";
+}
+
+function formatPeakTime(iso: string | null | undefined) {
+	if (!iso) return undefined;
+	return `at ${new Date(iso).toTimeString().slice(0, 5)}`;
+}
+
+export default function RAM() {
+	const { telemetry } = useTelemetry();
+
+	const historyRef = useRef<RamSnapshot[]>([]);
+	const [chartData, setChartData] = useState<RamSnapshot[]>([]);
+	const [stats, setStats] = useState<RamStats | null>(null);
+
+	useEffect(() => {
+		const used = telemetry?.ram?.usedGb;
+		if (used == null) return;
+		historyRef.current = [
+			...historyRef.current.slice(-59),
+			{ time: Date.now(), used },
+		];
+		setChartData([...historyRef.current]);
+	}, [telemetry]);
+
+	useEffect(() => {
+		const fetch_ = () =>
+			fetch("http://localhost:5000/api/ram/stats")
+				.then((r) => r.json())
+				.then(setStats)
+				.catch(() => {});
+		fetch_();
+		const id = setInterval(fetch_, 10000);
+		return () => clearInterval(id);
+	}, []);
+
+	const ram = telemetry?.ram;
+	const usedGb: number = ram?.usedGb ?? 0;
+	const availableGb: number = ram?.availableGb ?? 0;
+	const totalGb: number = ram?.totalGb ?? 0;
+	const usagePct: number = ram?.usagePercentage ?? 0;
+	const pressure: string = ram?.pressure ?? "Normal";
+	const appsGb: number = ram?.appsGb ?? 0;
+	const cacheGb: number = ram?.cacheGb ?? 0;
+	const kernelGb: number = ram?.kernelGb ?? 0;
+
+	const avg1hr = stats?.avg1hr ?? null;
+	const peak = stats?.peakToday ?? null;
+
+	const consumers = [...(telemetry?.processes ?? [])]
+		.filter((p: any) => p.ramUsage > 0)
+		.sort((a: any, b: any) => b.ramUsage - a.ramUsage)
+		.slice(0, 8)
+		.map((p: any) => ({
+			name: p.name,
+			ramGb: p.ramUsage / 1024,
+			suspicious: p.isSuspicious,
+		}));
+
+	return (
+		<AppLayout title="RAM">
+			<div className="ram-page">
+				{/* Top row — 4 stat cards horizontally */}
+				<div className="ram-stat-row">
+					<StatCard
+						title="AVAILABLE"
+						value={ram ? `${availableGb.toFixed(1)} GB` : undefined}
+						subtitle="free to allocate"
+						color={
+							availableGb < 2
+								? "#ef4444"
+								: availableGb < 4
+									? "#f59e0b"
+									: "#22c55e"
+						}
+					/>
+					<StatCard
+						title="AVG"
+						value={
+							avg1hr != null ? `${avg1hr.toFixed(0)}%` : undefined
+						}
+						subtitle={avg1hr != null ? "last hour" : undefined}
+						color="#cbd5e1"
+					/>
+					<StatCard
+						title="PEAK TODAY"
+						value={peak != null ? `${peak.toFixed(0)}%` : undefined}
+						subtitle={formatPeakTime(stats?.peakTimestamp)}
+						color="#f59e0b"
+					/>
+					<PageFileCard
+						usedGb={ram?.pageFileUsedGb}
+						totalGb={ram?.pageFileTotalGb}
+						pct={ram?.pageFileUsedPercentage}
+						isActive={ram?.isPageFileActive}
+					/>
+				</div>
+
+				{/* Main row — memory ring card + consumers */}
+				<div className="ram-columns">
+					<div className="ram-pressure-card">
+						<div className="ram-pressure-top">
+							<MemoryRing
+								pct={usagePct}
+								usedGb={usedGb}
+								totalGb={totalGb}
+							/>
+							<div className="ram-pressure-info">
+								<span className="ram-pressure-label">MEMORY USAGE</span>
+								<span className="ram-pressure-value">{usedGb.toFixed(1)} GB</span>
+								<span className="ram-pressure-sub">used of {totalGb.toFixed(0)} GB total</span>
+							</div>
+						</div>
+						{ram && (
+							<span
+								className="ram-pressure-badge"
+								style={{
+									color: pressureColor(pressure),
+									borderColor: pressureColor(pressure),
+								}}
+							>
+								Pressure: {pressure}
+							</span>
+						)}
+					</div>
+
+					<TopRamConsumers consumers={consumers} />
+				</div>
+
+				<RamAreaChart data={chartData} totalGb={totalGb || 32} />
+
+				<AllocationMap
+					appsGb={appsGb}
+					cacheGb={cacheGb}
+					kernelGb={kernelGb}
+					freeGb={availableGb}
+					totalGb={totalGb || 1}
+				/>
+			</div>
+		</AppLayout>
+	);
+}
+
+// TODO: Argus forecast on the RAM graph (projected usage trend line)
+// TODO: "N min to pressure" metric — calculate from rolling rate of change

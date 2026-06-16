@@ -1,9 +1,9 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode } from "react";
 import { PauseIcon } from "lucide-react";
 import Sidebar   from "../sidebar/Sidebar";
 import TopBar    from "../topBar/TopBar";
 import OpsisLogo from "../OpsisLogo";
-import { connection } from "../../hooks/useTelemetry";
+import { useMonitoring } from "../../context/MonitoringContext";
 import "./AppLayout.css";
 
 interface AppLayoutProps {
@@ -12,14 +12,7 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ title, children }: AppLayoutProps) {
-	const [paused, setPaused] = useState(false);
-
-	const handleToggle = () => {
-		const next = !paused;
-		setPaused(next);
-		connection.invoke(next ? "StopMonitoring" : "StartMonitoring")
-			.catch(err => console.error("Monitoring toggle failed:", err));
-	};
+	const { paused, toggle } = useMonitoring();
 
 	return (
 		<div className="app-root">
@@ -28,7 +21,7 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
 				<div className="app-header-brand">
 					<OpsisLogo fontSize={22} />
 				</div>
-				<TopBar title={title} paused={paused} onToggle={handleToggle} />
+				<TopBar title={title} paused={paused} onToggle={toggle} />
 			</div>
 
 			<div className="app-body">

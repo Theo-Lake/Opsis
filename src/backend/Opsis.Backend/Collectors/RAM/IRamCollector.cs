@@ -9,5 +9,6 @@ public interface IRamCollector
     float GetPageFileTotal();
     
     float GetPageFileAvailable();
-
+    float GetCacheGb();
+    float GetKernelGb();
 }

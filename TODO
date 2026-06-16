@@ -1,0 +1,32 @@
+List:
+
+[ ] - Make all buttons work in settings.
+
+[ ] - Finish Modes
+    [ ] - Make it so modes can be creatable and what to prioritize
+[ ] - Finish priorities
+    [ ] - Section where certain apps/processes can be pinned and moved around to be prioritized. (maybe this can be done in modes)
+
+[ ] - Finish Risk
+    [ ] - Section that shows suspicious activity that has occured or not, risk scores, graphs that show processes with risk, and
+    Argus AI recommendations on what should be done.
+
+[ ] - Finish Analytics
+    [ ] - should show an activity log that should be also implemented on overview, which is what opsis and argus have optimised, along with other stuff.
+
+[ ] - Finish Argus
+    [ ] - should have MLP and data graphs and all recommendations and should have some tweaks.
+
+[ ] - Maybe replace priorities with storage, a section that shows all previous logs of data and how long the user wants it saved for OR if they want to store it in Opsis cloud (has to pay).
+
+[ ] - Finish safe mode feature
+
+[ ] - Add risk and Argus recommendations 
+
+[ ] - feature to add overview to what the user wants in an "apple widget" esque manner. 
+
+[ ] - Live CPU ghz implementation with CallNtPowerInformation(ProcessorInformation) from powrprof.dll → returns a PROCESSOR_POWER_INFORMATION
+
+[ ] - try to fix issue with power draw in gpu and cpu and voltage and clock etc.
+
+[ ] - make process suspension and priority change buttons actually work.

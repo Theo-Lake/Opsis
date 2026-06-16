@@ -5,7 +5,11 @@ import PerCoreChart, {
 	type CoreSnapshot,
 } from "../../../components/perCoreChart/PerCoreChart";
 import ActivityFeed from "../../../components/activityFeed/ActivityFeed";
-import ProcessTable, { type ProcessEntry, type Priority, type RiskLevel } from "../../../components/processTable/ProcessTable";
+import ProcessTable, {
+	type ProcessEntry,
+	type Priority,
+	type RiskLevel,
+} from "../../../components/processTable/ProcessTable";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./overview.css";
 
@@ -14,9 +18,15 @@ function formatRam(mb: number): string {
 }
 
 function mapPriority(p: string): Priority {
-	if (p === "AboveNormal" || p === "High" || p === "RealTime") return "Boosted";
-	if (p === "BelowNormal" || p === "Idle") return "Throttled";
-	return "Normal";
+	switch (p) {
+		case "Idle":        return "Idle";
+		case "BelowNormal": return "Below Normal";
+		case "Normal":      return "Normal";
+		case "AboveNormal": return "Above Normal";
+		case "High":        return "High";
+		case "RealTime":    return "Real Time";
+		default:            return "Protected";
+	}
 }
 
 function mapRisk(score: number): RiskLevel {
@@ -34,9 +44,13 @@ export default function Overview() {
 	useEffect(() => {
 		if (!telemetry?.cpu.perCoreUsage?.length) return;
 		const cores: number[] = telemetry.cpu.perCoreUsage;
-		const avg = cores.reduce((a: number, b: number) => a + b, 0) / cores.length;
+		const avg =
+			cores.reduce((a: number, b: number) => a + b, 0) / cores.length;
 
-		historyRef.current = [...historyRef.current.slice(-59), { time: Date.now(), avg }];
+		historyRef.current = [
+			...historyRef.current.slice(-59),
+			{ time: Date.now(), avg },
+		];
 		setChartData([...historyRef.current]);
 	}, [telemetry]);
 
@@ -49,14 +63,22 @@ export default function Overview() {
 		.sort((a: any, b: any) => b.cpuUsage - a.cpuUsage)
 		.slice(0, 15)
 		.map((p: any) => ({
-			pid:      p.pid,
-			name:     p.name,
-			cpu:      Math.round(p.cpuUsage),
-			ram:      formatRam(p.ramUsage),
+			pid: p.pid,
+			name: p.name,
+			cpu: Math.round(p.cpuUsage),
+			ram: formatRam(p.ramUsage),
 			priority: mapPriority(p.priority),
-			risk:     { level: mapRisk(p.riskScore), score: Math.round(p.riskScore) },
+			risk: {
+				level: mapRisk(p.riskScore),
+				score: Math.round(p.riskScore),
+			},
 			nameColor: p.isSuspicious ? "#ef4444" : undefined,
 		}));
+
+	const processCount = telemetry?.processes?.length ?? 0;
+	const highRiskCount = (telemetry?.processes ?? []).filter(
+		(p: any) => p.riskScore >= 70,
+	).length;
 
 	return (
 		<AppLayout title="Overview">
@@ -104,20 +126,16 @@ export default function Overview() {
 					}
 				/>
 				<StatCard
-					title="CPU TEMP"
-					value={
+					title="PROCESSES"
+					value={telemetry ? `${processCount}` : undefined}
+					subtitle={
 						telemetry
-							? `${telemetry.cpu.temperature.toFixed(0)}°C`
+							? highRiskCount > 0
+								? `${highRiskCount} high-risk`
+								: "all clear"
 							: undefined
 					}
-					subtitle={
-						telemetry ? telemetry.cpu.temperatureStatus : undefined
-					}
-					color={
-						telemetry && telemetry.cpu.temperature >= 80
-							? "#ef4444"
-							: "#fbbf24"
-					}
+					color={highRiskCount > 0 ? "#ef4444" : "#2dd4bf"}
 				/>
 			</div>
 
@@ -126,7 +144,10 @@ export default function Overview() {
 				<ActivityFeed />
 			</div>
 
-			<ProcessTable processes={processes} />
+			<ProcessTable
+				processes={processes}
+				loading={processes.length === 0}
+			/>
 		</AppLayout>
 	);
 }

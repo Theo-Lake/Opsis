@@ -1,0 +1,122 @@
+.ram-page {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+/* Horizontal row of 4 stat cards at the top */
+.ram-stat-row {
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 10px;
+}
+
+.ram-stat-row .stat-card {
+	justify-content: center;
+	padding: 14px 18px;
+	gap: 4px;
+	min-width: 0;
+}
+
+.ram-stat-row .stat-card-divider {
+	margin: 5px 0;
+}
+
+.ram-stat-row .stat-card-value {
+	font-size: 26px;
+}
+
+.ram-stat-row .stat-card-title {
+	font-size: 10px;
+}
+
+.ram-stat-row .stat-card-subtitle {
+	font-size: 10px;
+}
+
+/* Main section: pressure card + consumers side by side */
+.ram-columns {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: 10px;
+}
+
+.ram-col {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+/* Pressure card */
+.ram-pressure-card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 12px;
+	padding: 13px 20px;
+	width: 280px;
+	flex-shrink: 0;
+	font-family: 'Poppins', sans-serif;
+}
+
+.ram-pressure-top {
+	display: flex;
+	align-items: center;
+	gap: 20px;
+}
+
+.ram-pressure-info {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.ram-pressure-label {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.ram-pressure-value {
+	font-family: 'Poppins', sans-serif;
+	font-size: 22px;
+	font-weight: 500;
+	color: rgba(255, 255, 255, 0.9);
+	line-height: 1.1;
+	letter-spacing: -0.02em;
+}
+
+.ram-pressure-sub {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.35);
+	margin-top: 2px;
+}
+
+.ram-pressure-badge {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	padding: 6px 16px;
+	border-radius: 10px;
+	border: 1px solid;
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	font-weight: 600;
+	width: 100%;
+}
+
+.ram-pressure-badge::before {
+	content: "";
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: currentColor;
+	flex-shrink: 0;
+}
