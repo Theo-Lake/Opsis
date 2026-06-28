@@ -1,7 +1,7 @@
 import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import "./ProcessTable.css";
 
-export type SortCol = "pid" | "cpu" | "ram" | "priority" | "risk";
+export type SortCol = "pid" | "cpu" | "ram" | "priority" | "risk" | "gpu";
 
 export type Priority = "Idle" | "Below Normal" | "Normal" | "Above Normal" | "High" | "Real Time" | "Protected";
 export type RiskLevel = "Low" | "Med" | "High";
@@ -33,6 +33,7 @@ interface ProcessTableProps {
 	sortDir?:     "asc" | "desc";
 	onSort?:      (col: SortCol) => void;
 	grouped?:     boolean;
+	mode?:        "cpu" | "gpu";
 }
 
 const PRIORITY_COLOR: Record<Priority, string> = {
@@ -67,7 +68,7 @@ const RISK_TEXT: Record<RiskLevel, string> = {
 	High: "#ef4444",
 };
 
-export default function ProcessTable({ processes, loading, selectedPid, onSelect, sortBy, sortDir, onSort, grouped }: ProcessTableProps) {
+export default function ProcessTable({ processes, loading, selectedPid, onSelect, sortBy, sortDir, onSort, grouped, mode = "cpu" }: ProcessTableProps) {
 	const hasData = processes && processes.length > 0;
 
 	function SortIcon({ col }: { col: SortCol }) {
@@ -103,18 +104,35 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 
 				<span className="process-pid">{p.pid}</span>
 
-				<span className="process-cpu">
-					<span className="cpu-bar-track">
-						<span className="cpu-bar-fill" style={{ width: `${Math.min(p.cpu, 100)}%` }} />
-					</span>
-					<span className="cpu-pct">{p.cpu}%</span>
-				</span>
+				{mode === "gpu" ? (
+					<>
+						<span className="process-gpu">
+							<span className="gpu-bar-track">
+								<span className="gpu-bar-fill" style={{ width: `${Math.min(p.gpuUsage ?? 0, 100)}%` }} />
+							</span>
+							<span className="gpu-pct">{(p.gpuUsage ?? 0).toFixed(1)}%</span>
+						</span>
 
-				<span className="process-ram">{p.ram}</span>
+						<span className="process-priority" style={{ color: PRIORITY_COLOR[p.priority], background: PRIORITY_BG[p.priority] }}>
+							{p.priority}
+						</span>
+					</>
+				) : (
+					<>
+						<span className="process-cpu">
+							<span className="cpu-bar-track">
+								<span className="cpu-bar-fill" style={{ width: `${Math.min(p.cpu, 100)}%` }} />
+							</span>
+							<span className="cpu-pct">{p.cpu}%</span>
+						</span>
 
-				<span className="process-priority" style={{ color: PRIORITY_COLOR[p.priority], background: PRIORITY_BG[p.priority] }}>
-					{p.priority}
-				</span>
+						<span className="process-ram">{p.ram}</span>
+
+						<span className="process-priority" style={{ color: PRIORITY_COLOR[p.priority], background: PRIORITY_BG[p.priority] }}>
+							{p.priority}
+						</span>
+					</>
+				)}
 
 				<span className="process-risk" style={{ background: RISK_COLOR[p.risk.level], color: RISK_TEXT[p.risk.level] }}>
 					{p.risk.level} · {p.risk.score}
@@ -142,22 +160,36 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 		<div className="process-table-header">
 			<span>PROCESS</span>
 			<SortHeader col="pid"      label="PID"      />
-			<SortHeader col="cpu"      label="CPU"      />
-			<SortHeader col="ram"      label="RAM"      />
-			<SortHeader col="priority" label="PRIORITY" />
-			<SortHeader col="risk"     label="RISK"     />
+			{mode === "gpu" ? (
+				<>
+					<SortHeader col="gpu"      label="GPU"      />
+					<SortHeader col="priority" label="PRIORITY" />
+				</>
+			) : (
+				<>
+					<SortHeader col="cpu"      label="CPU"      />
+					<SortHeader col="ram"      label="RAM"      />
+					<SortHeader col="priority" label="PRIORITY" />
+				</>
+			)}
+			<SortHeader col="risk" label="RISK" />
 		</div>
 	);
 
+	const tableClass = `process-table${mode === "gpu" ? " process-table--gpu" : ""}`;
+
 	if (!hasData) {
 		return (
-			<div className="process-table">
+			<div className={tableClass}>
 				{header}
 				<div className="process-table-nodata">
 					{loading ? (
 						<><span className="process-table-spinner" /><span>Collecting cache...</span></>
 					) : (
-						<span>no data</span>
+						<div className="process-table-nodata-text">
+							<span>No data yet</span>
+							<span className="process-table-nodata-hint">It may take a couple seconds for new processes to show up.</span>
+						</div>
 					)}
 				</div>
 			</div>
@@ -167,7 +199,7 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 	if (grouped) {
 		const groups = toGroups(processes!);
 		return (
-			<div className="process-table">
+			<div className={tableClass}>
 				{header}
 				<div className="process-groups">
 					{groups.map((group) => {
@@ -187,7 +219,7 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 	}
 
 	return (
-		<div className="process-table">
+		<div className={tableClass}>
 			{header}
 			<div className="process-table-body">
 				{processes!.map(p => <ProcessRow key={p.pid} p={p} />)}

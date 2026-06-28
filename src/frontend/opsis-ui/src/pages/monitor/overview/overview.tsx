@@ -35,11 +35,14 @@ function mapRisk(score: number): RiskLevel {
 	return "Low";
 }
 
+// Module-scoped so the buffer survives navigating away from and back to this page.
+let overviewCpuHistory: CoreSnapshot[] = [];
+
 export default function Overview() {
 	const { telemetry } = useTelemetry();
 
-	const historyRef = useRef<CoreSnapshot[]>([]);
-	const [chartData, setChartData] = useState<CoreSnapshot[]>([]);
+	const historyRef = useRef<CoreSnapshot[]>(overviewCpuHistory);
+	const [chartData, setChartData] = useState<CoreSnapshot[]>(overviewCpuHistory);
 
 	useEffect(() => {
 		if (!telemetry?.cpu.perCoreUsage?.length) return;
@@ -51,6 +54,7 @@ export default function Overview() {
 			...historyRef.current.slice(-59),
 			{ time: Date.now(), avg },
 		];
+		overviewCpuHistory = historyRef.current;
 		setChartData([...historyRef.current]);
 	}, [telemetry]);
 

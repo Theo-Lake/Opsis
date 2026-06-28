@@ -44,11 +44,12 @@ export default function PerCoreChart({ data, title = "CPU core average" }: PerCo
 				<ResponsiveContainer width="100%" height={200}>
 					<LineChart
 						data={data}
-						margin={{ top: 18, right: 8, left: -16, bottom: 0 }}
+						margin={{ top: 18, right: 8, left: -16, bottom: 8 }}
 					>
 						<XAxis dataKey="time" hide />
 						<YAxis
 							domain={[0, yMax]}
+							allowDataOverflow
 							ticks={yTicks}
 							tickFormatter={(v) => `${v}%`}
 							tick={{

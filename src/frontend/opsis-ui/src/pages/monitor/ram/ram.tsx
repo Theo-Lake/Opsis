@@ -29,11 +29,14 @@ function formatPeakTime(iso: string | null | undefined) {
 	return `at ${new Date(iso).toTimeString().slice(0, 5)}`;
 }
 
+// Module-scoped so the buffer survives navigating away from and back to this page.
+let ramUsageHistory: RamSnapshot[] = [];
+
 export default function RAM() {
 	const { telemetry } = useTelemetry();
 
-	const historyRef = useRef<RamSnapshot[]>([]);
-	const [chartData, setChartData] = useState<RamSnapshot[]>([]);
+	const historyRef = useRef<RamSnapshot[]>(ramUsageHistory);
+	const [chartData, setChartData] = useState<RamSnapshot[]>(ramUsageHistory);
 	const [stats, setStats] = useState<RamStats | null>(null);
 
 	useEffect(() => {
@@ -43,6 +46,7 @@ export default function RAM() {
 			...historyRef.current.slice(-59),
 			{ time: Date.now(), used },
 		];
+		ramUsageHistory = historyRef.current;
 		setChartData([...historyRef.current]);
 	}, [telemetry]);
 

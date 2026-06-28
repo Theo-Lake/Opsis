@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Opsis.Backend;
 using Opsis.Backend.Analysis;
@@ -7,6 +8,7 @@ using Opsis.Backend.Collectors.CPU;
 using Opsis.Backend.Collectors.GPU;
 using Opsis.Backend.Collectors.Processes;
 using Opsis.Backend.Collectors.RAM;
+using Opsis.Backend.Management;
 using Opsis.Backend.Services;
 using Opsis.Backend.Storage;
 using Opsis.Backend.TransportServices;
@@ -37,6 +39,8 @@ builder.Services.AddSingleton<IGpuCollector, GpuCollector>();
 builder.Services.AddSingleton<GpuAnalyzer>();
 builder.Services.AddSingleton<GpuService>();
 
+builder.Services.AddSingleton<IProcessManager, ProcessManager>();
+
 builder.Services.AddDbContextFactory<OpsisDbContext>(options =>
     options.UseSqlite("Data Source=opsis.db"));
 builder.Services.AddSingleton<IStorageService, StorageService>();
@@ -44,6 +48,9 @@ builder.Services.AddSingleton<IStorageService, StorageService>();
 builder.Services.AddSignalR()
     .AddJsonProtocol(options =>
         options.PayloadSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase);
+
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 builder.Services.AddCors(options =>
     options.AddPolicy("TauriOrigin", policy =>

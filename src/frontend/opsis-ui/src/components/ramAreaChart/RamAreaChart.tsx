@@ -43,7 +43,7 @@ export default function RamAreaChart({
 					<ResponsiveContainer width="100%" height="100%">
 						<AreaChart
 							data={data}
-							margin={{ top: 12, right: 8, left: -8, bottom: 0 }}
+							margin={{ top: 12, right: 8, left: -8, bottom: 8 }}
 						>
 							<defs>
 								<linearGradient
@@ -68,6 +68,7 @@ export default function RamAreaChart({
 							<XAxis dataKey="time" hide />
 							<YAxis
 								domain={[0, totalGb]}
+								allowDataOverflow
 								ticks={yTicks}
 								axisLine={false}
 								tickLine={false}

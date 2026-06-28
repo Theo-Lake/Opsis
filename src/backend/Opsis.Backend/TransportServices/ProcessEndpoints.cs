@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
-using Opsis.Backend.Native;
+using Opsis.Backend.Management;
 using Opsis.Backend.Storage;
 
 namespace Opsis.Backend.TransportServices;
 
 public static class ProcessEndpoints
 {
+    public record SetPriorityRequest(ProcessPriorityClass Priority);
+
     public static void MapProcessEndpoints(this WebApplication app)
     {
         app.MapGet("/api/history/processes", async (IDbContextFactory<OpsisDbContext> factory, int? limit) =>
@@ -15,28 +18,41 @@ public static class ProcessEndpoints
             return limit.HasValue ? await query.Take(limit.Value).ToListAsync() : await query.ToListAsync();
         });
 
-        app.MapPost("/api/process/{pid}/suspend", (int pid) =>
+        app.MapPost("/api/process/{pid}/suspend", (int pid, IProcessManager processManager) =>
         {
-            var handle = NativeMethods.OpenProcess(NativeMethods.PROCESS_SUSPEND_RESUME, false, pid);
-            if (handle == IntPtr.Zero) return Results.Problem("Access denied or process not found.");
-            try
-            {
-                NativeMethods.NtSuspendProcess(handle);
-                return Results.Ok();
-            }
-            finally { NativeMethods.CloseHandle(handle); }
+            processManager.suspendProcessById(pid);
+            return Results.Ok();
         });
 
-        app.MapPost("/api/process/{pid}/resume", (int pid) =>
+        app.MapPost("/api/process/{pid}/resume", (int pid, IProcessManager processManager) =>
         {
-            var handle = NativeMethods.OpenProcess(NativeMethods.PROCESS_SUSPEND_RESUME, false, pid);
-            if (handle == IntPtr.Zero) return Results.Problem("Access denied or process not found.");
-            try
-            {
-                NativeMethods.NtResumeProcess(handle);
+            processManager.resumeProcessById(pid);
+            return Results.Ok();
+        });
+        app.MapPost("/api/process/{pid}/kill", (int pid, IProcessManager processManager) =>
+        {
+                processManager.killProcessById(pid);
                 return Results.Ok();
-            }
-            finally { NativeMethods.CloseHandle(handle); }
+        });
+        app.MapPost("/api/process/{pid}/setPriority", (int pid, SetPriorityRequest body, IProcessManager processManager) =>
+        {
+            processManager.setPriorityProcessById(pid, body.Priority);
+            return Results.Ok();
+        });
+        app.MapPost("/api/process/{pid}/restorePriority", (int pid, IProcessManager processManager) =>
+        {
+            processManager.restorePriorityProcessById(pid);
+            return Results.Ok();
+        });
+        app.MapPost("/api/process/{pid}/openLocation", (int pid, IProcessManager processManager) =>
+        {
+            processManager.openLocationbyId(pid);
+            return Results.Ok();
+        });
+        app.MapPost("/api/process/{pid}/copyPath", (int pid, IProcessManager processManager) =>
+        {
+            var path = processManager.copyPathbyId(pid);
+            return Results.Ok(new { path });
         });
     }
 }

@@ -23,11 +23,14 @@ function formatPeakTime(iso: string | null | undefined) {
 	return `at ${new Date(iso).toTimeString().slice(0, 5)}`;
 }
 
+// Module-scoped so the buffer survives navigating away from and back to this page.
+let cpuUsageHistory: CoreSnapshot[] = [];
+
 export default function CPU() {
 	const { telemetry } = useTelemetry();
 
-	const historyRef = useRef<CoreSnapshot[]>([]);
-	const [chartData, setChartData] = useState<CoreSnapshot[]>([]);
+	const historyRef = useRef<CoreSnapshot[]>(cpuUsageHistory);
+	const [chartData, setChartData] = useState<CoreSnapshot[]>(cpuUsageHistory);
 	const [stats, setStats] = useState<CpuStats | null>(null);
 
 	// Build the rolling 60-point average history from live per-core telemetry.
@@ -39,6 +42,7 @@ export default function CPU() {
 			...historyRef.current.slice(-59),
 			{ time: Date.now(), avg },
 		];
+		cpuUsageHistory = historyRef.current;
 		setChartData([...historyRef.current]);
 	}, [telemetry]);
 
@@ -76,7 +80,7 @@ export default function CPU() {
 						color={loadColor(usage)}
 					/>
 					<StatCard
-						title="AVG (1HR)"
+						title="AVG"
 						value={
 							avg1hr != null ? `${avg1hr.toFixed(0)}%` : undefined
 						}

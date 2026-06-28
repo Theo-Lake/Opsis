@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AppLayout from "../../../components/appLayout/AppLayout";
 import StatCard from "../../../components/statCard/StatCard";
 import VramCard from "../../../components/vramCard/VramCard";
@@ -7,7 +7,21 @@ import PerCoreChart, {
 } from "../../../components/perCoreChart/PerCoreChart";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./gpu.css";
-import ProcessTable from "../../../components/processTable/ProcessTable";
+import ProcessTable, { type ProcessEntry, type Priority, type SortCol } from "../../../components/processTable/ProcessTable";
+
+const PRIORITY_MAP: Record<string, Priority> = {
+	"Idle":        "Idle",
+	"BelowNormal": "Below Normal",
+	"Normal":      "Normal",
+	"AboveNormal": "Above Normal",
+	"High":        "High",
+	"RealTime":    "Real Time",
+	"Unknown":     "Normal",
+};
+
+const PRIORITY_ORDER: Record<Priority, number> = {
+	"Idle": 0, "Below Normal": 1, "Normal": 2, "Above Normal": 3, "High": 4, "Real Time": 5, "Protected": 6,
+};
 
 interface GpuStats {
 	avg1hr: number | null;
@@ -23,12 +37,33 @@ function usageColor(v: number) {
 	return v >= 70 ? "#ef4444" : v >= 40 ? "#f59e0b" : "#a855f7";
 }
 
+function formatRam(mb: number): string {
+	return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+}
+
+function riskLevel(score: number): "Low" | "Med" | "High" {
+	if (score >= 70) return "High";
+	if (score >= 30) return "Med";
+	return "Low";
+}
+
+// Module-scoped so the buffer survives navigating away from and back to this page.
+let gpuUsageHistory: CoreSnapshot[] = [];
+
 export default function GPU() {
 	const { telemetry } = useTelemetry();
 
-	const historyRef = useRef<CoreSnapshot[]>([]);
-	const [chartData, setChartData] = useState<CoreSnapshot[]>([]);
+	const historyRef = useRef<CoreSnapshot[]>(gpuUsageHistory);
+	const [chartData, setChartData] = useState<CoreSnapshot[]>(gpuUsageHistory);
 	const [stats, setStats] = useState<GpuStats | null>(null);
+	const [selected, setSelected] = useState<ProcessEntry | null>(null);
+	const [sortBy, setSortBy] = useState<SortCol>("gpu");
+	const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+
+	const handleSort = (col: SortCol) => {
+		if (col === sortBy) setSortDir(d => d === "asc" ? "desc" : "asc");
+		else { setSortBy(col); setSortDir("desc"); }
+	};
 
 	useEffect(() => {
 		const usage = telemetry?.gpu?.usage;
@@ -37,6 +72,7 @@ export default function GPU() {
 			...historyRef.current.slice(-59),
 			{ time: Date.now(), avg: usage },
 		];
+		gpuUsageHistory = historyRef.current;
 		setChartData([...historyRef.current]);
 	}, [telemetry]);
 
@@ -63,6 +99,33 @@ export default function GPU() {
 	const gpuName: string | undefined = gpu?.gpuName;
 
 	const avg1hr = stats?.avg1hr ?? null;
+
+	const processes = useMemo((): ProcessEntry[] => {
+		const raw: any[] = telemetry?.processes ?? [];
+
+		const mapped = raw.map((p): ProcessEntry => ({
+			pid:       p.pid,
+			name:      p.name,
+			cpu:       Math.round(p.cpuUsage * 10) / 10,
+			ram:       formatRam(p.ramUsage),
+			priority:  PRIORITY_MAP[p.priority] ?? "Normal",
+			risk:      { level: riskLevel(p.riskScore), score: Math.round(p.riskScore) },
+			gpuUsage:  p.gpuUsage ?? 0,
+		}));
+
+		mapped.sort((a, b) => {
+			let diff = 0;
+			switch (sortBy) {
+				case "pid":      diff = a.pid - b.pid; break;
+				case "risk":     diff = a.risk.score - b.risk.score; break;
+				case "priority": diff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]; break;
+				default:         diff = (a.gpuUsage ?? 0) - (b.gpuUsage ?? 0); break;
+			}
+			return sortDir === "asc" ? diff : -diff;
+		});
+
+		return mapped.slice(0, 10);
+	}, [telemetry, sortBy, sortDir]);
 
 	return (
 		<AppLayout title="GPU">
@@ -124,11 +187,17 @@ export default function GPU() {
 				</div>
 
 				<div className="gpu-proccessChart">
-					<ProcessTable />
+					<ProcessTable
+						mode="gpu"
+						processes={processes}
+						loading={!telemetry}
+						selectedPid={selected?.pid}
+						onSelect={setSelected}
+						sortBy={sortBy}
+						sortDir={sortDir}
+						onSort={handleSort}
+					/>
 				</div>
-
-				{/* TODO: Per-process GPU table. Requires per-process D3D/NVML data
-				    (ETW or NVML process API). Each row: process name, GPU %, VRAM, engine, status. */}
 			</div>
 		</AppLayout>
 	);

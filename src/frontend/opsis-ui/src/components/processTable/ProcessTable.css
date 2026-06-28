@@ -226,6 +226,41 @@
 	white-space: nowrap;
 }
 
+/* ── GPU-only mode ─────────────────────────────────────── */
+.process-table--gpu .process-table-header,
+.process-table--gpu .process-row {
+	grid-template-columns: 2fr 0.7fr 1.4fr 1.3fr 1fr;
+}
+
+.process-gpu {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.gpu-bar-track {
+	width: 60px;
+	height: 4px;
+	background: rgba(255, 255, 255, 0.08);
+	border-radius: 999px;
+	flex-shrink: 0;
+	overflow: hidden;
+}
+
+.gpu-bar-fill {
+	display: block;
+	height: 100%;
+	background: #a855f7;
+	border-radius: 999px;
+	transition: width 0.4s ease;
+}
+
+.gpu-pct {
+	color: rgba(255, 255, 255, 0.5);
+	font-size: 12px;
+	min-width: 32px;
+}
+
 .process-table-nodata {
 	display: flex;
 	flex-direction: column;
@@ -236,6 +271,18 @@
 	font-family: 'Poppins', sans-serif;
 	font-size: 13px;
 	color: rgba(255, 255, 255, 0.2);
+}
+
+.process-table-nodata-text {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+}
+
+.process-table-nodata-hint {
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.15);
 }
 
 .process-table-spinner {
