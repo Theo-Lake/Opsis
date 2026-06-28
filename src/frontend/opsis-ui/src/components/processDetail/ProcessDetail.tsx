@@ -14,6 +14,7 @@ import {
 import type { ProcessEntry } from "../processTable/ProcessTable";
 import "./ProcessDetail.css";
 import { useProcessActions, type BackendPriority } from "../../hooks/useProcess";
+import ConfirmDialog from "../confirmDialog/ConfirmDialog";
 
 interface ProcessDetailProps {
 	process: ProcessEntry;
@@ -91,6 +92,12 @@ export default function ProcessDetail({
 		setIsSuspended(false);
 	}, [p.pid]);
 
+	const [confirmAction, setConfirmAction] = useState<"kill" | "suspend" | null>(null);
+
+	// Processes that are unsigned, parentless, or flagged suspicious are the ones most likely
+	// to destabilize the OS if killed/suspended by mistake, so they get a stronger warning.
+	const isHighRisk = !p.isSigned || p.parentPid === -1 || p.parentPid == null || p.isSuspicious || p.pid <= 4;
+
 	const [pathCopied, setPathCopied] = useState(false);
 	const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	useEffect(() => {
@@ -123,6 +130,7 @@ export default function ProcessDetail({
 	const suspiciousColor = p.isSuspicious ? "#ef4444" : "#22c55e";
 
 	return (
+		<>
 		<div className="pd-overlay" onClick={onClose}>
 			<div className="pd-card" onClick={(e) => e.stopPropagation()}>
 				<button className="pd-close" onClick={onClose}>
@@ -207,7 +215,7 @@ export default function ProcessDetail({
 				<div className="pd-actions">
 					<button
 						className="pd-btn pd-btn-kill"
-						onClick={() => killProcess(p.pid)}
+						onClick={() => setConfirmAction("kill")}
 					>
 						<Skull size={13} /> Kill process
 					</button>
@@ -224,10 +232,7 @@ export default function ProcessDetail({
 					) : (
 						<button
 							className="pd-btn pd-btn-warn"
-							onClick={() => {
-								suspendProcess(p.pid);
-								setIsSuspended(true);
-							}}
+							onClick={() => setConfirmAction("suspend")}
 						>
 							<Pause size={13} /> Suspend
 						</button>
@@ -302,5 +307,43 @@ export default function ProcessDetail({
 				</div>
 			</div>
 		</div>
+
+		{confirmAction === "kill" && (
+			<ConfirmDialog
+				title={isHighRisk ? "Kill system/unsigned process?" : "Kill process?"}
+				message={
+					isHighRisk
+						? `${p.name} (PID ${p.pid}) is unsigned, parentless, or flagged suspicious — killing it may destabilize the system or cause data loss.`
+						: `Are you sure you want to end ${p.name} (PID ${p.pid})? Unsaved data in this process may be lost.`
+				}
+				confirmLabel="Kill process"
+				tone={isHighRisk ? "danger" : undefined}
+				onConfirm={() => {
+					killProcess(p.pid);
+					setConfirmAction(null);
+				}}
+				onCancel={() => setConfirmAction(null)}
+			/>
+		)}
+
+		{confirmAction === "suspend" && (
+			<ConfirmDialog
+				title={isHighRisk ? "Suspend system/unsigned process?" : "Suspend process?"}
+				message={
+					isHighRisk
+						? `${p.name} (PID ${p.pid}) is unsigned, parentless, or flagged suspicious — suspending it may destabilize the system.`
+						: `Are you sure you want to suspend ${p.name} (PID ${p.pid})?`
+				}
+				confirmLabel="Suspend"
+				tone="warning"
+				onConfirm={() => {
+					suspendProcess(p.pid);
+					setIsSuspended(true);
+					setConfirmAction(null);
+				}}
+				onCancel={() => setConfirmAction(null)}
+			/>
+		)}
+		</>
 	);
 }
