@@ -6,15 +6,43 @@ import numpy as np
 import joblib
 from sklearn.ensemble import IsolationForest
 
+# CpuAccel/RamAccel dropped: leadtime.py proved they carry no predictive signal, so in the
+# forest they were pure noise dimensions diluting every split.
 FEATURES = ["CpuZ", "RamZ", "CpuShare", "RamShare",
-            "CpuRate", "RamRate", "CpuAccel", "RamAccel", "SystemCpuRate", "SystemRamRate"]
-df = pd.read_csv("features.csv")
+            "CpuRate", "RamRate", "SystemCpuRate", "SystemRamRate"]
+# Rates are heavy-tailed (normal RamRate reaches ~1,886): raw extremes make the forest's random
+# splits coarse. Signed log1p compresses the tail while keeping sign and ordering. The scorer
+# applies the identical transform at inference.
+RATE_COLS = ["CpuRate", "RamRate", "SystemCpuRate", "SystemRamRate"]
+# A name needs this many rows before its own 1st-percentile iso score is a stable threshold.
+MIN_THR_SAMPLES = 500
 
-# --- forest + thresholds (same as train.py) ---
-model = IsolationForest(random_state=42).fit(df[FEATURES])
-threshold = float(np.percentile(model.score_samples(df[FEATURES]), 1))
+df = pd.read_csv("features.csv")
+df[RATE_COLS] = np.sign(df[RATE_COLS]) * np.log1p(np.abs(df[RATE_COLS]))
+
+# --- forest + thresholds ---
+# 300 trees (default 100): averages out per-tree noise so scores near the 1%-cutoff are stable
+# between retrains. Costs a slower one-off fit, nothing at inference.
+# Two-pass fit: the raw data is ~0.4-2.5% contaminated (contamination.py), so a first forest +
+# the z-rules flag the dirtiest rows, and the final forest learns "normal" from the remainder.
+pass1 = IsolationForest(n_estimators=300, random_state=42).fit(df[FEATURES])
+s1 = pass1.score_samples(df[FEATURES])
+clean = df[(s1 >= np.percentile(s1, 1)) & (df["RamZ"] <= 8.0) & (df["CpuZ"] <= 8.0)]
+model = IsolationForest(n_estimators=300, random_state=42).fit(clean[FEATURES])
+
+# Global threshold still calibrated on ALL real rows: "flag the weirdest 1% of reality."
+scores = model.score_samples(df[FEATURES])
+threshold = float(np.percentile(scores, 1))
 ram_climb_thr = float(np.nanpercentile(df["RamZClimb"], 99.5))
 cpu_climb_thr = float(np.nanpercentile(df["CpuZClimb"], 99.5))
+
+# --- per-program iso thresholds (falsecheck: false alarms concentrate in a few heavy apps) ---
+# For any name with enough rows, cap its threshold at its OWN 1st percentile, but never loosen
+# past the global one (min of the two). Heavy apps whose everyday behaviour the forest finds
+# weird get a stricter cutoff; everyone else keeps the global cutoff.
+by_name = pd.Series(scores, index=df["Name"].values).groupby(level=0)
+name_thresholds = (by_name.quantile(0.01)[by_name.count() >= MIN_THR_SAMPLES]
+                   .clip(upper=threshold).to_dict())
 
 
 # --- per-program baselines: winsorized mean/std, floored (same math as explore.add_process_baseline) ---

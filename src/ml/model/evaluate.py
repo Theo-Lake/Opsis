@@ -28,9 +28,14 @@ SEVERITY = (8, 20)         # injected fault magnitude in std devs (developed, no
 rng = np.random.default_rng(42)
 df = pd.read_csv("features.csv")
 
-# --- fit the production detector (identical to train.py) ---
-model = IsolationForest(random_state=42).fit(df[FEATURES])
-threshold = np.percentile(model.score_samples(df[FEATURES]), IF_PERCENTILE)
+# --- fit the production detector (same config as train_model.py) on a TRAIN split only ---
+# The normal test rows are drawn from a held-out 20% the forest never saw - measuring the
+# false-alarm rate on the fitting data itself would flatter it (leakage).
+shuffled = df.sample(frac=1, random_state=7)
+cut = int(len(shuffled) * 0.8)
+fit_df, holdout = shuffled.iloc[:cut], shuffled.iloc[cut:]
+model = IsolationForest(n_estimators=300, random_state=42).fit(fit_df[FEATURES])
+threshold = np.percentile(model.score_samples(fit_df[FEATURES]), IF_PERCENTILE)
 
 def predict(rows: pd.DataFrame) -> np.ndarray:
     by_forest = model.score_samples(rows[FEATURES]) < threshold
@@ -38,8 +43,8 @@ def predict(rows: pd.DataFrame) -> np.ndarray:
     by_cpu_rule = rows["CpuZ"] > CPU_Z_RULE
     return (by_forest | by_ram_rule | by_cpu_rule).astype(int)
 
-# --- normal set: representative sample of real readings ---
-normal = df.sample(N_NORMAL, random_state=1).reset_index(drop=True)
+# --- normal set: representative sample of real readings the forest never fit on ---
+normal = holdout.sample(N_NORMAL, random_state=1).reset_index(drop=True)
 
 # --- anomaly set: inject coherent faults (half memory leaks, half CPU spikes) into calm rows ---
 hi = df[FEATURES].quantile(0.99)                       # realistic "high" values for rate/share
@@ -107,7 +112,7 @@ print("   - False-alarm 1.0% is a chosen threshold (1st percentile), not luck; i
 # fraction flagged before a realistic 5-sigma level monitor would notice, plus the median lead time.
 K_TREND     = 10
 Z_VISIBLE   = 5.0
-CLIMB_FP    = 1
+CLIMB_FP    = 0.5          # matches the shipped bundle (train_model.py uses the 99.5th percentile)
 T_RAMP      = 90
 LEAK_SPEEDS = [4, 8, 16, 32]        # t8: seconds for the level to reach 8 sigma (fast..slow)
 N_RAMPS     = 4000

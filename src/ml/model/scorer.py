@@ -8,7 +8,7 @@ with the persisted forest + rules, and return per-PID flags. Diagnosis only - no
     uvicorn scorer:app --port 8077
 """
 from collections import defaultdict, deque
-import numpy as np
+import pandas as pd
 import joblib
 from fastapi import FastAPI
 from pydantic import BaseModel
@@ -63,7 +63,7 @@ def score(req: Req):
     sys_ram_rate = (s.ram_pct - sp["ram_pct"]) / sdt if sok else 0.0
     sys_prev["v"] = {"cpu": s.cpu, "ram_pct": s.ram_pct, "ts": s.ts}
 
-    live_pids, out = set(), []
+    live_pids, out, rows, pend = set(), [], [], []
     for p in req.processes:
         live_pids.add(p.pid)
         cm, cs, rm, rs = baseline(p.name)
@@ -77,28 +77,37 @@ def score(req: Req):
         ok = dt is not None and 0 < dt <= MAXGAP
         cpu_rate = (p.cpu - prev["cpu"]) / dt if ok else 0.0
         ram_rate = (p.ram - prev["ram"]) / dt if ok else 0.0
-        cpu_accel = (cpu_rate - prev["cpu_rate"]) / dt if ok else 0.0
-        ram_accel = (ram_rate - prev["ram_rate"]) / dt if ok else 0.0
-        cpu_climb = (cpu_z - h[-K]["cpu_z"]) / K if len(h) >= K else 0.0
-        ram_climb = (ram_z - h[-K]["ram_z"]) / K if len(h) >= K else 0.0
+        # accel needs the PREVIOUS rate to be real too - a gap-voided rate (0.0) would fake a spike
+        accel_ok = ok and prev["rate_ok"]
+        cpu_accel = (cpu_rate - prev["cpu_rate"]) / dt if accel_ok else 0.0
+        ram_accel = (ram_rate - prev["ram_rate"]) / dt if accel_ok else 0.0
+        # climb voided if the K-tick window straddles a sampling/sleep gap (same gate as training)
+        climb_ok = len(h) >= K and (s.ts - h[-K]["ts"]) <= K * MAXGAP
+        cpu_climb = (cpu_z - h[-K]["cpu_z"]) / K if climb_ok else 0.0
+        ram_climb = (ram_z - h[-K]["ram_z"]) / K if climb_ok else 0.0
 
         f = {"CpuZ": cpu_z, "RamZ": ram_z, "CpuShare": cpu_share, "RamShare": ram_share,
              "CpuRate": cpu_rate, "RamRate": ram_rate, "CpuAccel": cpu_accel, "RamAccel": ram_accel,
              "SystemCpuRate": sys_cpu_rate, "SystemRamRate": sys_ram_rate}
-        iso = float(MODEL.score_samples(np.array([[f[k] for k in FEAT]]))[0])
+        rows.append([f[k] for k in FEAT])
 
-        by_forest = iso < THR
         by_ram = ram_z > B["ram_z_rule"]
         by_cpu = cpu_z > B["cpu_z_rule"]
         by_climb = ram_climb > B["ram_climb_thr"] or cpu_climb > B["cpu_climb_thr"]
-        reactive = by_forest or by_ram or by_cpu
-        anomaly = reactive or by_climb
-        streak[p.pid] = streak[p.pid] + 1 if anomaly else 0
+        pend.append((p, by_ram or by_cpu, by_climb))
 
         h.append({"cpu": p.cpu, "ram": p.ram, "cpu_rate": cpu_rate, "ram_rate": ram_rate,
-                  "cpu_z": cpu_z, "ram_z": ram_z, "ts": s.ts})
-        out.append({"pid": p.pid, "name": p.name, "anomaly": anomaly, "iso_score": round(iso, 3),
-                    "predicted": by_climb, "reactive": reactive, "sustained": streak[p.pid] >= N_SUS})
+                  "rate_ok": ok, "cpu_z": cpu_z, "ram_z": ram_z, "ts": s.ts})
+
+    # one batched forest call for the whole tick instead of one per process
+    isos = MODEL.score_samples(pd.DataFrame(rows, columns=FEAT)) if rows else []
+    for iso, (p, by_rule, by_climb) in zip(isos, pend):
+        iso = float(iso)
+        reactive = iso < THR or by_rule
+        anomaly = reactive or by_climb
+        streak[p.pid] = streak[p.pid] + 1 if anomaly else 0
+        out.append({"pid": p.pid, "name": p.name, "anomaly": bool(anomaly), "iso_score": round(iso, 3),
+                    "predicted": bool(by_climb), "reactive": bool(reactive), "sustained": bool(streak[p.pid] >= N_SUS)})
 
     for dead in [pid for pid in hist if pid not in live_pids]:   # forget exited processes
         hist.pop(dead, None)
