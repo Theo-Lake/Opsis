@@ -17,16 +17,19 @@ from sklearn.ensemble import IsolationForest
 from sklearn.metrics import confusion_matrix, precision_score, recall_score, f1_score
 
 FEATURES = ["CpuZ", "RamZ", "CpuShare", "RamShare",
-            "CpuRate", "RamRate", "CpuAccel", "RamAccel", "SystemCpuRate", "SystemRamRate"]
+            "CpuRate", "RamRate", "SystemCpuRate", "SystemRamRate"]   # accels dropped (noise, see train_model.py)
+RATE_COLS = ["CpuRate", "RamRate", "SystemCpuRate", "SystemRamRate"]
 IF_PERCENTILE = 1          # iso_score below the 1st percentile of real data = anomalous
 RAM_Z_RULE = 8.0           # safety net for single-axis leaks the forest dilutes
 CPU_Z_RULE = 8.0           # ditto for CPU spikes - the forest catches only ~12% of developed ones
+MIN_THR_SAMPLES = 500      # rows a name needs for its own per-name threshold
 N_NORMAL = 8000
 N_ANOMALY = 8000
 SEVERITY = (8, 20)         # injected fault magnitude in std devs (developed, not borderline, faults)
 
 rng = np.random.default_rng(42)
 df = pd.read_csv("features.csv")
+df[RATE_COLS] = np.sign(df[RATE_COLS]) * np.log1p(np.abs(df[RATE_COLS]))   # same squash as train_model.py
 
 # --- fit the production detector (same config as train_model.py) on a TRAIN split only ---
 # The normal test rows are drawn from a held-out 20% the forest never saw - measuring the
@@ -34,11 +37,23 @@ df = pd.read_csv("features.csv")
 shuffled = df.sample(frac=1, random_state=7)
 cut = int(len(shuffled) * 0.8)
 fit_df, holdout = shuffled.iloc[:cut], shuffled.iloc[cut:]
-model = IsolationForest(n_estimators=300, random_state=42).fit(fit_df[FEATURES])
-threshold = np.percentile(model.score_samples(fit_df[FEATURES]), IF_PERCENTILE)
+# Two-pass fit, same as train_model.py: flag the dirtiest rows, refit on the remainder.
+pass1 = IsolationForest(n_estimators=300, random_state=42).fit(fit_df[FEATURES])
+s1 = pass1.score_samples(fit_df[FEATURES])
+clean = fit_df[(s1 >= np.percentile(s1, IF_PERCENTILE)) & (fit_df["RamZ"] <= RAM_Z_RULE) & (fit_df["CpuZ"] <= CPU_Z_RULE)]
+model = IsolationForest(n_estimators=300, random_state=42).fit(clean[FEATURES])
+fit_scores = model.score_samples(fit_df[FEATURES])
+threshold = np.percentile(fit_scores, IF_PERCENTILE)
+
+# Per-name thresholds, same as train_model.py: a heavy app's cutoff is capped at its OWN 1st
+# percentile (min with global), so its everyday weirdness stops flooding the false alarms.
+by_name = pd.Series(fit_scores, index=fit_df["Name"].values).groupby(level=0)
+name_thresholds = (by_name.quantile(0.01)[by_name.count() >= MIN_THR_SAMPLES]
+                   .clip(upper=threshold))
 
 def predict(rows: pd.DataFrame) -> np.ndarray:
-    by_forest = model.score_samples(rows[FEATURES]) < threshold
+    thr = rows["Name"].map(name_thresholds).fillna(threshold).to_numpy()
+    by_forest = model.score_samples(rows[FEATURES]) < thr
     by_ram_rule = rows["RamZ"] > RAM_Z_RULE
     by_cpu_rule = rows["CpuZ"] > CPU_Z_RULE
     return (by_forest | by_ram_rule | by_cpu_rule).astype(int)
@@ -56,11 +71,9 @@ is_ram = rng.random(N_ANOMALY) < 0.5
 anom.loc[is_ram, "RamZ"]    = sev[is_ram]              # memory-leak signature
 anom.loc[is_ram, "RamRate"] = hi["RamRate"]
 anom.loc[is_ram, "RamShare"] = hi["RamShare"]
-anom.loc[is_ram, "RamAccel"] = hi["RamAccel"]
 anom.loc[~is_ram, "CpuZ"]    = sev[~is_ram]            # CPU-spike signature
 anom.loc[~is_ram, "CpuRate"] = hi["CpuRate"]
 anom.loc[~is_ram, "CpuShare"] = hi["CpuShare"]
-anom.loc[~is_ram, "CpuAccel"] = hi["CpuAccel"]
 
 # --- evaluate ---
 X_test = pd.concat([normal, anom], ignore_index=True)
@@ -113,6 +126,7 @@ print("   - False-alarm 1.0% is a chosen threshold (1st percentile), not luck; i
 K_TREND     = 10
 Z_VISIBLE   = 5.0
 CLIMB_FP    = 0.5          # matches the shipped bundle (train_model.py uses the 99.5th percentile)
+CLIMB_MIN_Z = 2.0          # matches the bundle: climb only fires once Z is above this
 T_RAMP      = 90
 LEAK_SPEEDS = [4, 8, 16, 32]        # t8: seconds for the level to reach 8 sigma (fast..slow)
 N_RAMPS     = 4000
@@ -124,8 +138,11 @@ def _z_ramp(shape, t8):
     return (8.0 / t8) * t if shape == "linear" else 0.5 * (16.0 / t8**2) * t**2
 
 def _climb(z):
+    # Least-squares slope over each K+1-point window - same fit as explore/scorer.
+    w = np.arange(K_TREND + 1) - K_TREND / 2
     c = np.full_like(z, np.nan, dtype=float)
-    c[K_TREND:] = (z[K_TREND:] - z[:-K_TREND]) / K_TREND
+    for t in range(K_TREND, len(z)):
+        c[t] = (w * z[t - K_TREND:t + 1]).sum() / (w ** 2).sum()
     return c
 
 def _first(mask):
@@ -139,7 +156,7 @@ for i in range(N_RAMPS):
     shape = "linear" if i % 2 else "accelerating"
     t8 = int(rng.choice(LEAK_SPEEDS))
     z = _z_ramp(shape, t8)
-    t_fire, t_vis = _first(_climb(z) > ram_climb_thr), _first(z >= Z_VISIBLE)
+    t_fire, t_vis = _first((_climb(z) > ram_climb_thr) & (z > CLIMB_MIN_Z)), _first(z >= Z_VISIBLE)
     is_early = t_fire is not None and t_fire < t_vis
     total += 1
     early += is_early

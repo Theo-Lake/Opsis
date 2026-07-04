@@ -60,6 +60,7 @@ baselines = (baseline("CpuUsage", 0.5).rename(columns={"mean": "cpu_mean", "std"
 bundle = {
     "model": model,
     "threshold": threshold,
+    "name_thresholds": name_thresholds,           # Name -> stricter per-program iso cutoff
     "ram_z_rule": 8.0,
     "cpu_z_rule": 8.0,
     "ram_climb_thr": ram_climb_thr,
@@ -70,11 +71,17 @@ bundle = {
         "ram_mean": float(df.RamUsage.mean()), "ram_std": float(max(df.RamUsage.std(), 5.0)),
     },
     "feature_order": FEATURES,
-    "config": {"trend_window": 10, "n_sustain": 3, "min_system_cpu_percent": 1.0},
+    # climb_min_z: the climb rule only fires once Z is above this - a slope climbing from
+    # -3 toward -1 is still BELOW the app's own normal, not a building spike. A real leak
+    # passes 2 sigma long before it's visible at 5, so this costs no meaningful lead time.
+    "config": {"trend_window": 10, "n_sustain": 3, "min_system_cpu_percent": 1.0,
+               "climb_min_z": 2.0},
 }
 
 os.makedirs("artifacts", exist_ok=True)
 joblib.dump(bundle, "artifacts/opsis_detector.joblib")
 print(f"saved artifacts/opsis_detector.joblib  "
       f"(threshold={threshold:.3f}, ram_climb={ram_climb_thr:.3f}, "
-      f"cpu_climb={cpu_climb_thr:.3f}, programs={len(baselines):,})")
+      f"cpu_climb={cpu_climb_thr:.3f}, programs={len(baselines):,}, "
+      f"per-name thresholds={len(name_thresholds):,}, "
+      f"clean rows={len(clean):,}/{len(df):,})")

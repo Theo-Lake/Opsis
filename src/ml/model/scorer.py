@@ -1,12 +1,14 @@
 """Track B step 2: localhost scoring service.
 
 C# POSTs the current snapshot each tick (system totals + one row per process). We keep a short
-per-PID history, compute the SAME features as explore.py (z / share / rate / accel / climb), score
-with the persisted forest + rules, and return per-PID flags. Diagnosis only - no actions here.
+per-PID history, compute the SAME features the model was trained on (z / share / squashed rate /
+climb), score with the persisted forest + rules, and return per-PID flags. Diagnosis only - no
+actions here.
 
     pip install fastapi uvicorn
     uvicorn scorer:app --port 8077
 """
+import math
 from collections import defaultdict, deque
 import pandas as pd
 import joblib
@@ -15,10 +17,16 @@ from pydantic import BaseModel
 
 B = joblib.load("artifacts/opsis_detector.joblib")
 MODEL, THR, FEAT = B["model"], B["threshold"], B["feature_order"]
+NAME_THR = B["name_thresholds"]            # per-program iso cutoff (stricter for heavy apps)
 BASE, GBASE = B["baselines"], B["global_baseline"]
 K = B["config"]["trend_window"]            # 10-tick climb window
 N_SUS = B["config"]["n_sustain"]           # 3 consecutive ticks
-MAXGAP = 5.0                               # seconds; a bigger gap voids rate/accel
+CLIMB_MIN_Z = B["config"]["climb_min_z"]   # climb rule needs Z above this (below = not a spike)
+MAXGAP = 5.0                               # seconds; a bigger gap voids rates
+
+# Least-squares slope weights for the K+1 window points (same fit as explore.add_trend_features).
+LS_W = [i - K / 2 for i in range(K + 1)]
+LS_DENOM = sum(w * w for w in LS_W)
 
 hist = defaultdict(lambda: deque(maxlen=K + 1))   # per-PID recent computed rows
 streak = defaultdict(int)                          # per-PID consecutive-anomaly count
@@ -53,6 +61,11 @@ def baseline(name):
     return g["cpu_mean"], g["cpu_std"], g["ram_mean"], g["ram_std"]
 
 
+def squash(x):
+    """Signed log1p - the same rate compression applied at training time."""
+    return math.copysign(math.log1p(abs(x)), x)
+
+
 @app.post("/score")
 def score(req: Req):
     s = req.system
@@ -77,37 +90,48 @@ def score(req: Req):
         ok = dt is not None and 0 < dt <= MAXGAP
         cpu_rate = (p.cpu - prev["cpu"]) / dt if ok else 0.0
         ram_rate = (p.ram - prev["ram"]) / dt if ok else 0.0
-        # accel needs the PREVIOUS rate to be real too - a gap-voided rate (0.0) would fake a spike
-        accel_ok = ok and prev["rate_ok"]
-        cpu_accel = (cpu_rate - prev["cpu_rate"]) / dt if accel_ok else 0.0
-        ram_accel = (ram_rate - prev["ram_rate"]) / dt if accel_ok else 0.0
         # climb voided if the K-tick window straddles a sampling/sleep gap (same gate as training)
         climb_ok = len(h) >= K and (s.ts - h[-K]["ts"]) <= K * MAXGAP
-        cpu_climb = (cpu_z - h[-K]["cpu_z"]) / K if climb_ok else 0.0
-        ram_climb = (ram_z - h[-K]["ram_z"]) / K if climb_ok else 0.0
+        if climb_ok:
+            window = list(h)[-K:] + [{"cpu_z": cpu_z, "ram_z": ram_z}]
+            cpu_climb = sum(w * r["cpu_z"] for w, r in zip(LS_W, window)) / LS_DENOM
+            ram_climb = sum(w * r["ram_z"] for w, r in zip(LS_W, window)) / LS_DENOM
+        else:
+            cpu_climb = ram_climb = 0.0
 
         f = {"CpuZ": cpu_z, "RamZ": ram_z, "CpuShare": cpu_share, "RamShare": ram_share,
-             "CpuRate": cpu_rate, "RamRate": ram_rate, "CpuAccel": cpu_accel, "RamAccel": ram_accel,
-             "SystemCpuRate": sys_cpu_rate, "SystemRamRate": sys_ram_rate}
+             "CpuRate": squash(cpu_rate), "RamRate": squash(ram_rate),
+             "SystemCpuRate": squash(sys_cpu_rate), "SystemRamRate": squash(sys_ram_rate)}
         rows.append([f[k] for k in FEAT])
 
         by_ram = ram_z > B["ram_z_rule"]
         by_cpu = cpu_z > B["cpu_z_rule"]
-        by_climb = ram_climb > B["ram_climb_thr"] or cpu_climb > B["cpu_climb_thr"]
-        pend.append((p, by_ram or by_cpu, by_climb))
+        ram_climbing = ram_climb > B["ram_climb_thr"] and ram_z > CLIMB_MIN_Z
+        cpu_climbing = cpu_climb > B["cpu_climb_thr"] and cpu_z > CLIMB_MIN_Z
+        # driver: which axis is responsible - the policy engine picks its action by this
+        # (priority rungs slow a CPU hog; only suspend stops a RAM leak). When only the
+        # forest fired, no single rule points anywhere, so the weirder axis is a best guess.
+        if by_ram or ram_climbing:
+            driver = "ram"
+        elif by_cpu or cpu_climbing:
+            driver = "cpu"
+        else:
+            driver = "ram" if ram_z > cpu_z else "cpu"
+        pend.append((p, by_ram or by_cpu, ram_climbing or cpu_climbing, driver))
 
-        h.append({"cpu": p.cpu, "ram": p.ram, "cpu_rate": cpu_rate, "ram_rate": ram_rate,
-                  "rate_ok": ok, "cpu_z": cpu_z, "ram_z": ram_z, "ts": s.ts})
+        h.append({"cpu": p.cpu, "ram": p.ram, "cpu_z": cpu_z, "ram_z": ram_z, "ts": s.ts})
 
     # one batched forest call for the whole tick instead of one per process
     isos = MODEL.score_samples(pd.DataFrame(rows, columns=FEAT)) if rows else []
-    for iso, (p, by_rule, by_climb) in zip(isos, pend):
+    for iso, (p, by_rule, by_climb, driver) in zip(isos, pend):
         iso = float(iso)
-        reactive = iso < THR or by_rule
+        reactive = iso < NAME_THR.get(p.name, THR) or by_rule
         anomaly = reactive or by_climb
         streak[p.pid] = streak[p.pid] + 1 if anomaly else 0
         out.append({"pid": p.pid, "name": p.name, "anomaly": bool(anomaly), "iso_score": round(iso, 3),
-                    "predicted": bool(by_climb), "reactive": bool(reactive), "sustained": bool(streak[p.pid] >= N_SUS)})
+                    "predicted": bool(by_climb), "reactive": bool(reactive),
+                    "sustained": bool(streak[p.pid] >= N_SUS),
+                    "driver": driver if anomaly else ""})
 
     for dead in [pid for pid in hist if pid not in live_pids]:   # forget exited processes
         hist.pop(dead, None)

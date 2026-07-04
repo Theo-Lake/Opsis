@@ -1,7 +1,13 @@
+import os
 import sqlite3
+import numpy as np
 import pandas as pd
 
-DB_PATH = "../backend/Opsis.Backend/opsis.db"
+# Anchored to this script's folder, not the shell's cwd, so retrain.py (or a direct run from
+# anywhere) always finds the backend DB and writes features.csv next to the other model files.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+DB_PATH = os.path.join(_HERE, "..", "..", "backend", "Opsis.Backend", "opsis.db")
+FEATURES_CSV = os.path.join(_HERE, "features.csv")
 
 # A gap larger than this between two consecutive readings for the same Pid isn't a real-time
 # trend (it's a sampling gap or a sleep/wake cycle) — deltas across it get discarded, not computed.
@@ -159,11 +165,17 @@ def add_process_baseline(merged: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_trend_features(merged: pd.DataFrame) -> pd.DataFrame:
-    """Rolling climb of each program's z-score over the last TREND_WINDOW ticks:
-    (Z[t] - Z[t-K]) / K, per Pid. This is the PREDICTIVE signal validated in persistence.py - a
-    sustained monotonic climb (a slow leak) stands out here while the instantaneous level is still
-    modest, which is what buys lead time before a spike. Gated against sampling/sleep gaps like the
-    rate features (a window straddling a big time gap isn't a real trend).
+    """Rolling climb of each program's z-score over the last TREND_WINDOW ticks, per Pid.
+    This is the PREDICTIVE signal validated in persistence.py - a sustained monotonic climb
+    (a slow leak) stands out here while the instantaneous level is still modest, which is what
+    buys lead time before a spike. Gated against sampling/sleep gaps like the rate features
+    (a window straddling a big time gap isn't a real trend).
+
+    The climb is the LEAST-SQUARES slope of Z over the window's K+1 points (z per tick), not the
+    old (Z[t] - Z[t-K]) / K endpoint difference. A fitted slope uses every point, so a single
+    noisy endpoint barely moves it - the same false-alarm budget buys a steadier, earlier signal.
+    For evenly spaced ticks the fit reduces to fixed weights: slope = sum(w_i * Z_i) / sum(w_i^2)
+    with w_i = i - K/2, which vectorizes as a few shifted columns (no rolling regression needed).
 
     Left NaN for the first K rows of each Pid (no window yet) and NOT required by build_feature_table,
     so those rows survive - the climb-rule simply doesn't fire on them (NaN > threshold is False).
@@ -172,10 +184,13 @@ def add_trend_features(merged: pd.DataFrame) -> pd.DataFrame:
     grp = merged.groupby("Pid")
     span = (merged["Timestamp"] - grp["Timestamp"].shift(TREND_WINDOW)).dt.total_seconds()
     too_gappy = span > TREND_WINDOW * MAX_GAP_SECONDS
+
+    weights = np.arange(TREND_WINDOW + 1) - TREND_WINDOW / 2
+    denom = float((weights ** 2).sum())
     for zcol, climbcol in [("RamZ", "RamZClimb"), ("CpuZ", "CpuZClimb")]:
-        climb = (merged[zcol] - grp[zcol].shift(TREND_WINDOW)) / TREND_WINDOW
-        climb[too_gappy] = None
-        merged[climbcol] = climb
+        slope = sum(w * grp[zcol].shift(TREND_WINDOW - i) for i, w in enumerate(weights)) / denom
+        slope[too_gappy] = None
+        merged[climbcol] = slope
     return merged
 
 
@@ -204,8 +219,8 @@ def main():
     print(f"Feature table: {features.shape}")
     print(features.describe())
 
-    features.to_csv("features.csv", index=False)
-    print("Saved features.csv")
+    features.to_csv(FEATURES_CSV, index=False)
+    print(f"Saved {FEATURES_CSV}")
 
 
 if __name__ == "__main__":
