@@ -1,0 +1,25 @@
+.argus-page {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	flex: 1;
+	min-height: 0;
+}
+
+/* activity feed (wider) beside the recommendations panel (narrower, portrait) */
+.argus-page .middle-row {
+	display: flex;
+	gap: 16px;
+	flex: 1;
+	min-height: 340px;
+}
+
+.argus-page .middle-row .activity-feed {
+	flex: 1.5;
+	min-width: 0;
+}
+
+.argus-page .middle-row .recs {
+	flex: 1;
+	min-width: 0;
+}

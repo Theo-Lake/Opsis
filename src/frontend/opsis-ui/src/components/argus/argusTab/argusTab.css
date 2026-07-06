@@ -1,0 +1,203 @@
+.argus-tab {
+	display: flex;
+	align-items: center;
+	gap: 15px;
+	padding: 13px 18px;
+	border-radius: 12px;
+	background: #0d1120;                          /* match .stat-card */
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	font-family: 'Poppins', sans-serif;
+}
+
+/* ---- left: glowing node icon ---- */
+.argus-tab-icon {
+	width: 44px;
+	height: 44px;
+	flex-shrink: 0;
+	border-radius: 13px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: #cfe0ff;
+	background: radial-gradient(circle at 50% 35%, #4c8dff 0%, #2f6bdd 55%, #1e49a8 100%);
+	box-shadow:
+		0 0 26px rgba(59, 130, 246, 0.5),
+		inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.argus-tab.off .argus-tab-icon,
+.argus-tab.disconnected .argus-tab-icon {
+	background: linear-gradient(180deg, #2a3145, #1c2131);
+	color: rgba(255, 255, 255, 0.4);
+	box-shadow: none;
+}
+
+/* ---- middle: headline + description ---- */
+.argus-tab-body {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.argus-tab-headline {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-wrap: wrap;
+}
+
+.argus-tab-title {
+	font-size: 15px;
+	font-weight: 500;
+	color: rgba(255, 255, 255, 0.75);
+}
+
+.argus-tab-title strong {
+	font-weight: 700;
+	color: #fff;
+	text-transform: capitalize;
+}
+
+.argus-tab-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: #34d399;
+	box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.6);
+	animation: argus-pulse 2s infinite;
+}
+
+.argus-tab.off .argus-tab-dot {
+	background: #fbbf24;   /* resting - matches the top bar's yellow "Paused" */
+	animation: none;
+}
+
+.argus-tab.disconnected .argus-tab-dot {
+	background: #ef4444;
+	animation: none;
+}
+
+@keyframes argus-pulse {
+	0%   { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+	70%  { box-shadow: 0 0 0 7px rgba(52, 211, 153, 0); }
+	100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+}
+
+.argus-tab-badge {
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: rgba(59, 130, 246, 0.12);
+	border: 1px solid rgba(59, 130, 246, 0.3);
+	color: #3b82f6;
+	font-size: 11px;
+	font-weight: 500;
+}
+
+.argus-tab-desc {
+	font-size: 13px;
+	line-height: 1.5;
+	color: rgba(255, 255, 255, 0.42);
+}
+
+.argus-tab-desc strong {
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.85);
+}
+
+/* ---- right: engine control ---- */
+.argus-tab-engine {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	padding-left: 18px;
+	border-left: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.argus-tab-power {
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	color: #3b82f6;
+	background: rgba(59, 130, 246, 0.1);
+	border: 2px solid rgba(59, 130, 246, 0.55);
+	box-shadow: 0 0 16px rgba(59, 130, 246, 0.3);
+	transition: transform 0.12s, background 0.15s, border-color 0.15s, box-shadow 0.2s;
+}
+
+.argus-tab-power:hover {
+	background: rgba(59, 130, 246, 0.2);
+}
+
+.argus-tab-power:active {
+	transform: scale(0.94);
+}
+
+.argus-tab.off .argus-tab-power,
+.argus-tab.disconnected .argus-tab-power {
+	color: rgba(255, 255, 255, 0.4);
+	background: rgba(255, 255, 255, 0.04);
+	border-color: rgba(255, 255, 255, 0.15);
+	box-shadow: none;
+}
+
+.argus-tab-power:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+.argus-tab-engine-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	text-align: right;
+}
+
+.argus-tab-engine-label {
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	color: rgba(255, 255, 255, 0.35);
+}
+
+.argus-tab-engine-status {
+	font-size: 13px;
+	font-weight: 600;
+	color: #3b82f6;
+}
+
+.argus-tab.off .argus-tab-engine-status {
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.argus-tab.disconnected .argus-tab-engine-status {
+	color: #ef4444;
+}
+
+.argus-tab-pause {
+	padding: 6px 14px;
+	border-radius: 8px;
+	cursor: pointer;
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.7);
+	background: rgba(255, 255, 255, 0.05);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	transition: background 0.15s;
+}
+
+.argus-tab-pause:hover:not(:disabled) {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.argus-tab-pause:disabled {
+	opacity: 0.35;
+	cursor: default;
+}

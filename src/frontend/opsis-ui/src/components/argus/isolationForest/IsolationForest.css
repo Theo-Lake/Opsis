@@ -1,0 +1,235 @@
+.iforest {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 20px 22px;
+	border-radius: 12px;
+	background: #0d1120;                          /* match .stat-card */
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	font-family: 'Poppins', sans-serif;
+}
+
+/* ---------- header ---------- */
+.iforest-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 24px;
+}
+
+.iforest-head-text {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+
+.iforest-kicker {
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.16em;
+	color: rgba(96, 165, 250, 0.8);
+}
+
+.iforest-sub {
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.45);
+	line-height: 1.45;
+	max-width: 460px;
+}
+
+.iforest-stats {
+	display: flex;
+	gap: 26px;
+	flex-shrink: 0;
+}
+
+.iforest-stat {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	text-align: right;
+}
+
+.iforest-stat-num {
+	font-size: 26px;
+	font-weight: 700;
+	line-height: 1;
+	color: rgba(255, 255, 255, 0.9);
+}
+
+.iforest-stat-num.blue { color: #3b82f6; }
+.iforest-stat-num.amber { color: #f5a524; }
+
+.iforest-stat-label {
+	margin-top: 4px;
+	font-size: 10px;
+	line-height: 1.25;
+	color: rgba(255, 255, 255, 0.35);
+}
+
+/* ---------- plot ---------- */
+.iforest-plot {
+	position: relative;
+	width: 100%;
+	height: 300px;
+	border-radius: 12px;
+	overflow: hidden;
+	background:
+		linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px) 0 0 / 60px 100%,
+		radial-gradient(80% 60% at 45% 55%, rgba(59, 130, 246, 0.05), transparent 70%);
+}
+
+.iforest-plot.empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: rgba(255, 255, 255, 0.35);
+	font-size: 13px;
+	text-align: center;
+	padding: 0 40px;
+}
+
+.iforest-partition {
+	position: absolute;
+	left: 4%;
+	right: 4%;
+	height: 1px;
+	background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.16) 30%, rgba(59, 130, 246, 0.16) 70%, transparent);
+}
+
+.iforest-dot {
+	position: absolute;
+	border-radius: 50%;
+	transform: translate(-50%, -50%);
+	transition: left 0.8s ease, top 0.8s ease;
+	cursor: pointer;
+}
+
+.iforest-dot.normal {
+	width: 7px;
+	height: 7px;
+	background: #3b82f6;
+	box-shadow: 0 0 5px rgba(59, 130, 246, 0.5);
+}
+
+.iforest-dot.normal:hover {
+	background: #60a5fa;
+	transform: translate(-50%, -50%) scale(1.5);
+}
+
+.iforest-dot.anomaly {
+	position: relative;
+	width: 11px;
+	height: 11px;
+	background: #f5a524;
+	box-shadow: 0 0 12px rgba(245, 165, 36, 0.75);
+	transform: none;
+	z-index: 3;
+}
+
+/* anomaly with its concentric isolation-depth boxes */
+.iforest-anomaly-wrap {
+	position: absolute;
+	transform: translate(-50%, -50%);
+	transition: left 0.8s ease, top 0.8s ease;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+}
+
+/* an anomaly no longer flagged this tick: dissolves out smoothly across its linger window,
+   shrinking slightly, so it reaches ~zero right before the prune timer removes it */
+.iforest-anomaly-wrap.fading {
+	animation: iforest-dissolve 9s ease-in forwards;
+}
+
+@keyframes iforest-dissolve {
+	from { opacity: 0.9; transform: translate(-50%, -50%) scale(1); }
+	to   { opacity: 0;   transform: translate(-50%, -50%) scale(0.7); }
+}
+
+.iforest-box {
+	position: absolute;
+	border: 1px dashed rgba(245, 165, 36, 0.55);
+	border-radius: 3px;
+	animation: iforest-breathe 3s ease-in-out infinite;
+}
+
+.iforest-box.b1 { width: 20px; height: 20px; }
+.iforest-box.b2 { width: 34px; height: 34px; opacity: 0.7; animation-delay: 0.3s; }
+.iforest-box.b3 { width: 48px; height: 48px; opacity: 0.4; animation-delay: 0.6s; }
+
+@keyframes iforest-breathe {
+	0%, 100% { transform: scale(1); opacity: inherit; }
+	50%      { transform: scale(1.08); }
+}
+
+/* ---------- tooltip ---------- */
+.iforest-tip {
+	position: absolute;
+	transform: translate(-50%, calc(-100% - 12px));
+	padding: 7px 11px;
+	border-radius: 9px;
+	background: rgba(10, 14, 26, 0.96);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+	pointer-events: none;
+	white-space: nowrap;
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.iforest-tip.below {
+	transform: translate(-50%, 12px);
+}
+
+.iforest-tip-name {
+	font-size: 12px;
+	font-weight: 600;
+	color: #fff;
+}
+
+.iforest-tip-meta {
+	font-size: 10.5px;
+	color: rgba(255, 255, 255, 0.5);
+}
+
+/* ---------- legend ---------- */
+.iforest-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 20px;
+	font-size: 12px;
+	color: rgba(255, 255, 255, 0.5);
+}
+
+.iforest-legend span {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+}
+
+.lg-dot {
+	width: 9px;
+	height: 9px;
+	border-radius: 50%;
+}
+.lg-dot.normal { background: #3b82f6; }
+.lg-dot.anomaly { background: #f5a524; }
+
+.lg-line {
+	width: 16px;
+	height: 1px;
+	background: rgba(59, 130, 246, 0.5);
+}
+
+.lg-box {
+	width: 11px;
+	height: 11px;
+	border: 1px dashed rgba(245, 165, 36, 0.6);
+	border-radius: 2px;
+}

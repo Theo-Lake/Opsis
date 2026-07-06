@@ -2,17 +2,21 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Opsis.Backend.Native;
+using Opsis.Backend.TransportServices;
 
 public class ProcessManager : IProcessManager
 {
     
     private readonly ILogger<ProcessManager> _logger;
-    private readonly bool _safeMode = false; //TODO fetch frontend state
+    private readonly MonitoringState _state; // holds SafeMode - read fresh each call so the frontend toggle applies live
     private readonly ConcurrentDictionary<int, ProcessPriorityClass> _savedPriorities = new();
+    private readonly ActionConfirmation _actionConfirmation;
 
-    public ProcessManager(ILogger<ProcessManager> logger)
+    public ProcessManager(ILogger<ProcessManager> logger, MonitoringState state, ActionConfirmation actionConfirmation)
     {
         _logger = logger;
+        _state = state;
+        _actionConfirmation = actionConfirmation;
     }
 
     public void openLocationbyId(int pid)
@@ -80,7 +84,9 @@ public class ProcessManager : IProcessManager
         try
         {
             var process = Process.GetProcessById(pid);
-            _savedPriorities[pid] = process.PriorityClass; // remember it so restore has something to go back to
+            // TryAdd, not [] = : only the FIRST set saves - later escalations (BelowNormal -> Idle)
+            // must not overwrite the user's true original priority with our own previous rung.
+            _savedPriorities.TryAdd(pid, process.PriorityClass);
             process.PriorityClass = priority;
         }
         catch (Exception e)
@@ -95,6 +101,7 @@ public class ProcessManager : IProcessManager
         {
             var process = Process.GetProcessById(pid);
             process.PriorityClass = _savedPriorities.TryGetValue(pid, out var saved) ? saved : ProcessPriorityClass.Normal;
+            _savedPriorities.TryRemove(pid, out _); // episode over - next one saves fresh (PID may be reused too)
         }
         catch (Exception e)
         {
@@ -115,16 +122,19 @@ public class ProcessManager : IProcessManager
         }
     }
 
-    public void AIautomation(string decision, int pid, ProcessPriorityClass priority)
+    // Returns true when the action actually ran, false when the user denied it (or a popup for
+    // this pid was already pending) - PolicyEngine uses this to roll back its ladder state.
+    public async Task<bool> AIautomation(string decision, int pid, ProcessPriorityClass priority, string reason = "")
     {
         try
         {
-            if (_safeMode)
-            {
-                //TODO await frontend confirmation.
-            }
+            // Kills ALWAYS ask; everything else asks only in SafeMode. The await parks this call
+            // (no thread blocked) until the user answers ITS popup - other processes' popups run
+            // in parallel.
+            if (decision == "killProcess" || _state.SafeMode)
+                if (!await _actionConfirmation.RequestAsync(decision, pid, reason))
+                    return false;
 
-            //TODO call AI automation decision and use ifs for deciding what to call.
                 if (decision == "killProcess")
                 {
                     _logger.LogInformation("ArgusAI Killing process " + pid);
@@ -150,14 +160,18 @@ public class ProcessManager : IProcessManager
                 }
                 else if (decision == "restorePriorityProcess")
                 {
-                    _logger.LogInformation("ArgusAI Restoring priority process " + pid);
+                    _logger.LogInformation("ArgusAI Restoring process priority " + pid);
                     restorePriorityProcessById(pid);
                 }
+
+                return true;
         }
         catch (Exception e)
         {
-            Console.WriteLine(e);
-            throw;
+            // Must NOT rethrow: this runs fire-and-forget from PolicyEngine, so an escaping
+            // exception becomes an unobserved task fault. Log and report "didn't run" instead.
+            _logger.LogError(e, "AIautomation failed for {Decision} on {Pid}", decision, pid);
+            return false;
         }
     }
 }

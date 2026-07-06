@@ -22,18 +22,8 @@
 	margin-bottom: 2px;
 }
 
-/* Card */
-.settings-card {
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	padding: 16px 18px;
-	background: #0d1120;
-	border: 1px solid rgba(255, 255, 255, 0.06);
-	border-radius: 12px;
-	transition: border-color 0.2s;
-}
-
+/* Base card + toggle styles live in components/general (SettingCard.css, Toggle.css).
+   This file keeps only the page-specific variants below. */
 .settings-card-safe {
 	border-color: rgba(251, 191, 36, 0.15);
 }
@@ -41,6 +31,18 @@
 .settings-card-safe.safe-active {
 	border-color: rgba(251, 191, 36, 0.4);
 	background: rgba(251, 191, 36, 0.04);
+}
+
+/* Allow-kill card: normal when off, amber (elevated permission) when on */
+.settings-card-kill.kill-active {
+	border-color: rgba(251, 191, 36, 0.4);
+	background: rgba(251, 191, 36, 0.04);
+}
+
+.settings-card-kill.kill-active .settings-card-icon {
+	color: #fbbf24;
+	background: rgba(251, 191, 36, 0.08);
+	border-color: rgba(251, 191, 36, 0.2);
 }
 
 .settings-card-icon {
@@ -86,6 +88,12 @@
 
 .safe-mode-warning {
 	color: #fbbf24;
+	font-weight: 500;
+}
+
+/* note shown when another setting forces this one on */
+.settings-forced-note {
+	color: rgba(59, 130, 246, 0.8);
 	font-weight: 500;
 }
 
@@ -225,6 +233,150 @@
 
 .settings-select option {
 	background: #0d1120;
+}
+
+/* Argus retrain stepper */
+.settings-retrain {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	flex-shrink: 0;
+}
+
+/* Argus retrain: countdown + tiny recommended pill stacked above the stepper */
+.settings-retrain-col {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;   /* keep the stepper right-aligned like other controls */
+	gap: 7px;
+	flex-shrink: 0;
+}
+
+.settings-retrain-meta {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.settings-retrain-next {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-family: 'Poppins', sans-serif;
+	font-size: 10.5px;
+	color: rgba(255, 255, 255, 0.4);
+	white-space: nowrap;
+}
+
+.settings-recommend-pill {
+	padding: 2px 8px;
+	border-radius: 999px;
+	border: 1px solid rgba(59, 130, 246, 0.35);
+	background: rgba(59, 130, 246, 0.08);
+	color: #7aa9ff;
+	font-family: 'Poppins', sans-serif;
+	font-size: 9.5px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	cursor: pointer;
+	transition: background 0.15s, border-color 0.15s, color 0.15s;
+	white-space: nowrap;
+}
+
+.settings-recommend-pill:hover:not(:disabled) {
+	background: rgba(59, 130, 246, 0.18);
+	border-color: rgba(59, 130, 246, 0.6);
+}
+
+.settings-recommend-pill.met {
+	border-color: rgba(52, 211, 153, 0.3);
+	background: rgba(52, 211, 153, 0.07);
+	color: #34d399;
+	cursor: default;
+}
+
+.settings-recommend {
+	padding: 4px 10px;
+	border-radius: 999px;
+	border: 1px solid rgba(59, 130, 246, 0.35);
+	background: rgba(59, 130, 246, 0.08);
+	color: #7aa9ff;
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background 0.15s, border-color 0.15s, color 0.15s;
+	white-space: nowrap;
+}
+
+.settings-recommend:hover:not(:disabled) {
+	background: rgba(59, 130, 246, 0.18);
+	border-color: rgba(59, 130, 246, 0.6);
+}
+
+.settings-recommend.met {
+	border-color: rgba(52, 211, 153, 0.3);
+	background: rgba(52, 211, 153, 0.07);
+	color: #34d399;
+	cursor: default;
+}
+
+.settings-stepper {
+	display: flex;
+	align-items: center;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 8px;
+	overflow: hidden;
+	background: rgba(255, 255, 255, 0.03);
+}
+
+.settings-stepper-btn {
+	width: 28px;
+	padding: 6px 0;
+	background: transparent;
+	border: none;
+	color: rgba(255, 255, 255, 0.5);
+	font-size: 14px;
+	font-family: 'Poppins', sans-serif;
+	cursor: pointer;
+	transition: background 0.15s, color 0.15s;
+}
+
+.settings-stepper-btn:hover:not(:disabled) {
+	background: rgba(59, 130, 246, 0.15);
+	color: #3b82f6;
+}
+
+.settings-stepper-btn:disabled {
+	opacity: 0.3;
+	cursor: default;
+}
+
+.settings-stepper-value {
+	width: 34px;
+	text-align: center;
+	background: transparent;
+	border: none;
+	outline: none;
+	color: rgba(255, 255, 255, 0.85);
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	font-weight: 600;
+	-moz-appearance: textfield;
+	appearance: textfield;
+}
+
+.settings-stepper-value::-webkit-outer-spin-button,
+.settings-stepper-value::-webkit-inner-spin-button {
+	-webkit-appearance: none;
+	margin: 0;
+}
+
+.settings-stepper-unit {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.35);
+	padding-right: 10px;
 }
 
 /* Button group */

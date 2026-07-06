@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import AppLayout from "../../../components/appLayout/AppLayout";
-import StatCard from "../../../components/statCard/StatCard";
+import AppLayout from "../../../components/layout/appLayout/AppLayout";
+import StatCard from "../../../components/general/statCard/StatCard";
 import PerCoreChart, {
 	type CoreSnapshot,
-} from "../../../components/perCoreChart/PerCoreChart";
-import ActivityFeed from "../../../components/activityFeed/ActivityFeed";
+} from "../../../components/general/perCoreChart/PerCoreChart";
+import ActivityFeed from "../../../components/general/activityFeed/ActivityFeed";
 import ProcessTable, {
 	type ProcessEntry,
 	type Priority,
 	type RiskLevel,
-} from "../../../components/processTable/ProcessTable";
+} from "../../../components/general/processTable/ProcessTable";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./overview.css";
 
@@ -19,13 +19,20 @@ function formatRam(mb: number): string {
 
 function mapPriority(p: string): Priority {
 	switch (p) {
-		case "Idle":        return "Idle";
-		case "BelowNormal": return "Below Normal";
-		case "Normal":      return "Normal";
-		case "AboveNormal": return "Above Normal";
-		case "High":        return "High";
-		case "RealTime":    return "Real Time";
-		default:            return "Protected";
+		case "Idle":
+			return "Idle";
+		case "BelowNormal":
+			return "Below Normal";
+		case "Normal":
+			return "Normal";
+		case "AboveNormal":
+			return "Above Normal";
+		case "High":
+			return "High";
+		case "RealTime":
+			return "Real Time";
+		default:
+			return "Protected";
 	}
 }
 
@@ -42,7 +49,8 @@ export default function Overview() {
 	const { telemetry } = useTelemetry();
 
 	const historyRef = useRef<CoreSnapshot[]>(overviewCpuHistory);
-	const [chartData, setChartData] = useState<CoreSnapshot[]>(overviewCpuHistory);
+	const [chartData, setChartData] =
+		useState<CoreSnapshot[]>(overviewCpuHistory);
 
 	useEffect(() => {
 		if (!telemetry?.cpu.perCoreUsage?.length) return;

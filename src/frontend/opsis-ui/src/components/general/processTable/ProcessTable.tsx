@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import "./ProcessTable.css";
 
@@ -19,6 +20,7 @@ export interface ProcessEntry {
 	path?:         string;
 	isSuspicious?: boolean;
 	isSigned?:     boolean;
+	isSuspended?:  boolean;
 	parentName?:   string;
 	parentPid?:    number;
 	gpuUsage?:     number;
@@ -71,6 +73,16 @@ const RISK_TEXT: Record<RiskLevel, string> = {
 export default function ProcessTable({ processes, loading, selectedPid, onSelect, sortBy, sortDir, onSort, grouped, mode = "cpu" }: ProcessTableProps) {
 	const hasData = processes && processes.length > 0;
 
+	const [collapsedGroups, setCollapsedGroups] = useState<Set<number>>(new Set());
+
+	function toggleGroup(pid: number) {
+		setCollapsedGroups(prev => {
+			const next = new Set(prev);
+			next.has(pid) ? next.delete(pid) : next.add(pid);
+			return next;
+		});
+	}
+
 	function SortIcon({ col }: { col: SortCol }) {
 		if (sortBy !== col) return <ChevronsUpDown size={11} className="sort-icon sort-icon-idle" />;
 		return sortDir === "asc"
@@ -86,7 +98,13 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 		);
 	}
 
-	function ProcessRow({ p, isRoot = false }: { p: ProcessEntry; isRoot?: boolean }) {
+	function ProcessRow({ p, isRoot = false, hasChildren = false, collapsed = false, onToggleCollapse }: {
+		p: ProcessEntry;
+		isRoot?: boolean;
+		hasChildren?: boolean;
+		collapsed?: boolean;
+		onToggleCollapse?: () => void;
+	}) {
 		return (
 			<div
 				className={`process-row${p.pid === selectedPid ? " selected" : ""}${isRoot ? " process-row-root" : ""}`}
@@ -97,6 +115,14 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 						<span className="process-tree-indent" style={{ paddingLeft: (p.depth ?? 0) * 16 }}>
 							<span className="process-tree-line" />
 						</span>
+					)}
+					{hasChildren && (
+						<button
+							className="process-group-toggle"
+							onClick={(e) => { e.stopPropagation(); onToggleCollapse?.(); }}
+						>
+							<ChevronDown size={12} className={`process-group-toggle-icon${collapsed ? " collapsed" : ""}`} />
+						</button>
 					)}
 					{p.pinned && <span className="process-pin">✦</span>}
 					<span className="process-name-text" title={p.name}>{p.name}</span>
@@ -204,10 +230,18 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 				<div className="process-groups">
 					{groups.map((group) => {
 						const hasChildren = group.length > 1;
+						const rootPid = group[0].pid;
+						const collapsed = collapsedGroups.has(rootPid);
 						return (
-							<div key={group[0].pid} className={`process-group${hasChildren ? " process-group--multi" : ""}`}>
-								<ProcessRow p={group[0]} isRoot />
-								{group.slice(1).map(child => (
+							<div key={rootPid} className={`process-group${hasChildren ? " process-group--multi" : ""}`}>
+								<ProcessRow
+									p={group[0]}
+									isRoot
+									hasChildren={hasChildren}
+									collapsed={collapsed}
+									onToggleCollapse={() => toggleGroup(rootPid)}
+								/>
+								{!collapsed && group.slice(1).map(child => (
 									<ProcessRow key={child.pid} p={child} />
 								))}
 							</div>

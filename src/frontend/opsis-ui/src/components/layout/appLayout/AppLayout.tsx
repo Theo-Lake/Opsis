@@ -3,7 +3,7 @@ import { PauseIcon } from "lucide-react";
 import Sidebar   from "../sidebar/Sidebar";
 import TopBar    from "../topBar/TopBar";
 import OpsisLogo from "../OpsisLogo";
-import { useMonitoring } from "../../context/MonitoringContext";
+import { useMonitoring } from "../../../context/MonitoringContext";
 import "./AppLayout.css";
 
 interface AppLayoutProps {

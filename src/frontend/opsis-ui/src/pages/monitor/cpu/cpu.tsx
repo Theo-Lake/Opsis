@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import AppLayout from "../../../components/appLayout/AppLayout";
-import StatCard from "../../../components/statCard/StatCard";
+import AppLayout from "../../../components/layout/appLayout/AppLayout";
+import StatCard from "../../../components/general/statCard/StatCard";
 import PerCoreChart, {
 	type CoreSnapshot,
-} from "../../../components/perCoreChart/PerCoreChart";
-import PerCoreLoad from "../../../components/perCoreLoad/PerCoreLoad";
+} from "../../../components/general/perCoreChart/PerCoreChart";
+import PerCoreLoad from "../../../components/cpu/perCoreLoad/PerCoreLoad";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./cpu.css";
 

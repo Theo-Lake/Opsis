@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import Splash from "./pages/splash";
 import Overview from "./pages/monitor/overview/overview";
 import CPU from "./pages/monitor/cpu/cpu";
@@ -13,13 +14,39 @@ import Risk from "./pages/monitor/risk/risk";
 import Analytics from "./pages/monitor/analytics/analytics";
 import Argus from "./pages/monitor/argus/argus";
 import Settings from "./pages/account/settings/settings";
+import ArgusToastHost from "./pages/toast/ArgusToastHost";
 import { TelemetryProvider } from "./context/TelemetryContext";
 import { MonitoringProvider } from "./context/MonitoringContext";
+
+// The toast host loads the same app with ?toasts=1 (MemoryRouter ignores real URLs, so a query
+// flag picks the mode). It renders ONLY the notification stack - no providers, router, or nav.
+const isToastHost = new URLSearchParams(window.location.search).has("toasts");
+
+// Spawn the single hidden toast-host window once. It stays alive, listens for confirmations,
+// and shows/resizes itself when Argus needs approval.
+async function ensureToastHost() {
+	if (await WebviewWindow.getByLabel("toast-host")) return;
+	new WebviewWindow("toast-host", {
+		url: "/?toasts=1",
+		width: 384,
+		height: 10,
+		visible: false,
+		decorations: false,
+		transparent: true,
+		shadow: false,
+		alwaysOnTop: true,
+		skipTaskbar: true,
+		focus: false,
+		resizable: false,
+	});
+}
 
 function App() {
 	// Sync persisted settings to the Tauri backend on startup, so behaviours like
 	// minimise-to-tray work even if the user never opens the Settings page this session.
+	// (Runs before the toast-mode return - hooks must be called unconditionally.)
 	useEffect(() => {
+		if (isToastHost) return;
 		try {
 			const raw = localStorage.getItem("opsis-settings");
 			if (!raw) return;
@@ -28,7 +55,10 @@ function App() {
 				invoke("set_minimise_to_tray", { enabled: s.minimiseToTray }).catch(console.error);
 			}
 		} catch {}
+		ensureToastHost().catch(console.error);
 	}, []);
+
+	if (isToastHost) return <ArgusToastHost />;
 
 	return (
 		<TelemetryProvider>

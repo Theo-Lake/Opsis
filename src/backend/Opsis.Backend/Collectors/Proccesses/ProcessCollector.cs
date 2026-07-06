@@ -75,6 +75,7 @@ public class ProcessCollector : IProcessCollector
                     RamUsage = process.WorkingSet64 / 1024f / 1024f,
                     Priority = TryGetPriority(process),
                     IsSigned = IsProcessSigned(path),
+                    IsSuspended = IsProcessSuspended(process),
                     ParentPid = parentPid,
                     ParentName = parentPid != -1 ? Process.GetProcessById(parentPid)?.ProcessName ?? string.Empty : string.Empty
                 });
@@ -148,6 +149,30 @@ public class ProcessCollector : IProcessCollector
         finally
         {
             NativeMethods.CloseHandle(handle);
+        }
+    }
+
+    // A process counts as suspended only when EVERY one of its threads is parked in the
+    // Wait/Suspended state — which is exactly what NtSuspendProcess produces (it bumps the
+    // suspend count on all threads). A single running thread means it isn't suspended.
+    // WaitReason throws unless the thread is actually waiting, so gate on ThreadState first.
+    private bool IsProcessSuspended(Process process)
+    {
+        try
+        {
+            var threads = process.Threads;
+            if (threads.Count == 0) return false;
+            foreach (ProcessThread thread in threads)
+            {
+                if (thread.ThreadState != System.Diagnostics.ThreadState.Wait ||
+                    thread.WaitReason != ThreadWaitReason.Suspended)
+                    return false;
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 

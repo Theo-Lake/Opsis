@@ -1,4 +1,4 @@
-import AppLayout from "../../../components/appLayout/AppLayout";
+import AppLayout from "../../../components/layout/appLayout/AppLayout";
 export default function Analytics() {
 	return <AppLayout title="Analytics" />;
 }

@@ -19,6 +19,7 @@ fn set_minimise_to_tray(state: tauri::State<Mutex<AppState>>, enabled: bool) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(Mutex::new(AppState { minimise_to_tray: false }))
         .invoke_handler(tauri::generate_handler![set_minimise_to_tray])
         .setup(|app| {

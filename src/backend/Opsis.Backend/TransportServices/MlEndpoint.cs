@@ -1,6 +1,43 @@
-﻿namespace Opsis.Backend.TransportServices;
+﻿using System.Net.Http.Json;
+using Microsoft.Extensions.Logging;
+using Opsis.Backend.Models;
 
-public class MLendpoint
+namespace Opsis.Backend.TransportServices;
+
+public class MlEndpoint
 {
-    
+    // After a failure, don't re-attempt for this long - a dead scorer would otherwise cost a
+    // full failed-connect (~2s) on EVERY tick and drag the whole telemetry loop down.
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(15);
+
+    private readonly HttpClient _http;
+    private readonly ILogger<MlEndpoint> _logger;
+    private DateTime _downUntil = DateTime.MinValue;
+
+    public MlEndpoint(HttpClient http, ILogger<MlEndpoint> logger)
+    {
+        _http = http;
+        _http.Timeout = TimeSpan.FromSeconds(2);   // cap the worst case; localhost scoring is ~ms
+        _logger = logger;
+    }
+
+    public async Task<List<ProcessDiagnosis>> ScoreAsync(MlScoreRequest request)
+    {
+        if (DateTime.UtcNow < _downUntil) return new();   // scorer known down - skip quietly
+
+        try
+        {
+            _logger.LogDebug("Argus scoring {Count} processes", request.Processes.Count);
+            var resp = await _http.PostAsJsonAsync("http://127.0.0.1:8077/score", request);
+            resp.EnsureSuccessStatusCode();
+            return await resp.Content.ReadFromJsonAsync<List<ProcessDiagnosis>>() ?? new();
+        }
+        catch (Exception e)
+        {
+            _downUntil = DateTime.UtcNow.Add(RetryAfter);
+            _logger.LogWarning("ML scorer unreachable ({Message}) - retrying in {Seconds}s",
+                e.Message, RetryAfter.TotalSeconds);
+            return new();   // graceful degrade: empty list = take no action
+        }
+    }
 }

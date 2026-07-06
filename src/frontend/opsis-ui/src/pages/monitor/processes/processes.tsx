@@ -1,8 +1,8 @@
 import { useState, useMemo } from "react";
 import { Search, AlertTriangle, ShieldOff, GitBranch, Network } from "lucide-react";
-import AppLayout from "../../../components/appLayout/AppLayout";
-import ProcessTable, { type ProcessEntry, type Priority, type SortCol } from "../../../components/processTable/ProcessTable";
-import ProcessDetail from "../../../components/processDetail/ProcessDetail";
+import AppLayout from "../../../components/layout/appLayout/AppLayout";
+import ProcessTable, { type ProcessEntry, type Priority, type SortCol } from "../../../components/general/processTable/ProcessTable";
+import ProcessDetail from "../../../components/processes/processDetail/ProcessDetail";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./processes.css";
 
@@ -127,6 +127,7 @@ export default function Processes() {
 			path:         p.path,
 			isSuspicious: p.isSuspicious,
 			isSigned:     p.isSigned,
+			isSuspended:  p.isSuspended,
 			parentName:   p.parentName,
 			parentPid:    p.parentPid,
 			gpuUsage:     p.gpuUsage,

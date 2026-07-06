@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.SignalR;
 using Opsis.Backend.Collectors;
+using Opsis.Backend.Management.Policy;
 using Opsis.Backend.Models;
 using Opsis.Backend.Services;
 using Opsis.Backend.Storage;
@@ -12,7 +13,6 @@ namespace Opsis.Backend;
 public class Worker : BackgroundService
 {
     private readonly ILogger<Worker> _logger;
-    private readonly LhmComputer _lhm;
     private readonly CpuService _cpuService;
     private readonly ProcessService _processService;
     private readonly RamService _ramService;
@@ -20,11 +20,13 @@ public class Worker : BackgroundService
     private readonly IStorageService _storageService;
     private readonly IHubContext<TelemetryHub> _telemetryHub;
     private readonly MonitoringState _monitoringState;
+    private volatile bool _argusBusy;   // a scoring run is in flight - skip this tick's Argus pass
+    private readonly MlEndpoint _mlEndpoint;
+    private readonly IPolicyEngine _policyEngine;
 
-    public Worker(ILogger<Worker> logger, LhmComputer lhm, CpuService cpuService, ProcessService processService, RamService ramService, GpuService gpuService, IStorageService storageService, IHubContext<TelemetryHub> telemetryHub, MonitoringState monitoringState)
+    public Worker(ILogger<Worker> logger, CpuService cpuService, ProcessService processService, RamService ramService, GpuService gpuService, IStorageService storageService, IHubContext<TelemetryHub> telemetryHub, MonitoringState monitoringState, MlEndpoint mlEndpoint, IPolicyEngine policyEngine)
     {
         _logger = logger;
-        _lhm = lhm;
         _cpuService = cpuService;
         _processService = processService;
         _ramService = ramService;
@@ -32,6 +34,8 @@ public class Worker : BackgroundService
         _storageService = storageService;
         _telemetryHub = telemetryHub;
         _monitoringState = monitoringState;
+        _mlEndpoint = mlEndpoint;
+        _policyEngine = policyEngine;
     }
 
     // Entry point for the background service. Runs until the host receives a shutdown signal.
@@ -47,25 +51,23 @@ public class Worker : BackgroundService
             }
 
             var tickTimer = Stopwatch.StartNew();
+            var stage = Stopwatch.StartNew();
 
-            // Update all LHM hardware sensors once — CPU and GPU collectors read from this shared state.
-            _lhm.Refresh();
+            // LHM sensors are refreshed by LhmRefreshService on its own loop (an Update() costs
+            // ~500ms in driver calls) - collectors below just read the latest computed values.
 
             CpuReading? cpuReading = null;
             List<ProcessReading>? processReading = null;
             RamReading? ramReading = null;
             GpuReading? gpuReading = null;
-            
+            long msCpu, msProc, msRam, msGpu, msCast;
+
             try
             {
+                stage.Restart();
                 cpuReading = _cpuService.Collect();
-                //_logger.LogInformation("CPU reading: {reading}", cpuReading.ToString());
-                _logger.LogInformation("CPU telemetry ok");
                 await _storageService.SaveCpuReadingAsync(cpuReading);
-
-                //TODO Call TelemetryHub method
-                //TODO Get from frontend if safeMode is off or on
-                //TODO Call CPU management Method (input safeMode)
+                msCpu = stage.ElapsedMilliseconds;
             }
             catch (Exception e)
             {
@@ -75,12 +77,10 @@ public class Worker : BackgroundService
 
             try
             {
+                stage.Restart();
                 processReading = _processService.Collect();
-                _logger.LogDebug("Processes collected: {count}", processReading.Count);
-                // foreach (var reading in processReading)
-                 //  _logger.LogInformation("Process: {process}", reading.ToString());
-                _logger.LogInformation("Process telemetry ok");
                 await _storageService.SaveProcessReadingsAsync(processReading);
+                msProc = stage.ElapsedMilliseconds;
             }
             catch (Exception e)
             {
@@ -90,10 +90,10 @@ public class Worker : BackgroundService
 
             try
             {
+                stage.Restart();
                 ramReading = _ramService.Collect();
-                 //_logger.LogInformation("RAM reading: {reading}", ramReading.ToString());
-                _logger.LogInformation("RAM reading ok");
                 await _storageService.SaveRamReadingAsync(ramReading);
+                msRam = stage.ElapsedMilliseconds;
             }
             catch (Exception e)
             {
@@ -103,28 +103,67 @@ public class Worker : BackgroundService
 
             try
             {
+                stage.Restart();
                 gpuReading = _gpuService.Collect();
-                //_logger.LogInformation("GPU reading: {reading}", gpuReading.ToString());
-                _logger.LogInformation("GPU reading ok");
                 await _storageService.SaveGpuReadingAsync(gpuReading);
+                msGpu = stage.ElapsedMilliseconds;
             }
             catch (Exception e)
             {
                 _logger.LogError(e, "Error during GPU Telemetry collection.");
                 continue;
             }
-            
+
             try
             {
+                stage.Restart();
                 await TelemetryHub.BroadcastAsync(_telemetryHub, cpuReading, ramReading, gpuReading, processReading);
             }
             catch (Exception e)
             {
                 _logger.LogError(e, "Error broadcasting telemetry.");
             }
+            msCast = stage.ElapsedMilliseconds;
+
+            // Argus runs OFF the tick's critical path: the readings are snapshotted into the
+            // request, then scoring + policy run in parallel while telemetry moves on - the ML
+            // round trip (~300ms) must not slow the loop. _argusBusy skips a tick instead of
+            // stacking overlapping scoring runs when the scorer is slow.
+            if (_monitoringState.ArgusEnabled && !_argusBusy)
+            {
+                //TODO add disk later and Time to ML
+                var request = new MlScoreRequest(
+                    new MlSystem(cpuReading.Usage, ramReading.UsagePercentage,
+                        ramReading.UsedGb * 1024,                        // scorer expects MB
+                        DateTimeOffset.UtcNow.ToUnixTimeSeconds()),      // epoch seconds
+                    processReading.Select(p => new MlProc(p.Pid, p.Name, p.CpuUsage, p.RamUsage)).ToList());
+
+                _argusBusy = true;
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var diagnosis = await _mlEndpoint.ScoreAsync(request);
+                        _policyEngine.Evaluate(diagnosis);
+                        if (diagnosis.Count > 0)
+                            await TelemetryHub.BroadcastArgusScatterAsync(_telemetryHub, diagnosis);
+                    }
+                    catch (Exception e)
+                    {
+                        _logger.LogError(e, "Argus tick failed.");
+                    }
+                    finally
+                    {
+                        _argusBusy = false;
+                    }
+                });
+            }
 
             tickTimer.Stop();
-            _logger.LogDebug("Worker tick completed in {ms}ms", tickTimer.ElapsedMilliseconds);
+            // Stage breakdown so a slow tick names its culprit (collect+save per stage).
+            _logger.LogInformation(
+                "Tick {ms}ms | cpu {cpu} | proc {proc} | ram {ram} | gpu {gpu} | cast {cast}",
+                tickTimer.ElapsedMilliseconds, msCpu, msProc, msRam, msGpu, msCast);
 
             try { await Task.Delay(1000, stoppingToken); }
             catch (OperationCanceledException) { break; }

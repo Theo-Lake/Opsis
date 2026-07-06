@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import AppLayout from "../../../components/appLayout/AppLayout";
-import StatCard from "../../../components/statCard/StatCard";
-import MemoryRing from "../../../components/memoryRing/MemoryRing";
+import AppLayout from "../../../components/layout/appLayout/AppLayout";
+import StatCard from "../../../components/general/statCard/StatCard";
+import MemoryRing from "../../../components/ram/memoryRing/MemoryRing";
 import RamAreaChart, {
 	type RamSnapshot,
-} from "../../../components/ramAreaChart/RamAreaChart";
-import AllocationMap from "../../../components/allocationMap/AllocationMap";
-import PageFileCard from "../../../components/pageFileCard/PageFileCard";
-import TopRamConsumers from "../../../components/topRamConsumers/TopRamConsumers";
+} from "../../../components/ram/ramAreaChart/RamAreaChart";
+import AllocationMap from "../../../components/ram/allocationMap/AllocationMap";
+import PageFileCard from "../../../components/ram/pageFileCard/PageFileCard";
+import TopRamConsumers from "../../../components/ram/topRamConsumers/TopRamConsumers";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./ram.css";
 

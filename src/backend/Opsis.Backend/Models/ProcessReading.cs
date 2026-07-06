@@ -15,6 +15,7 @@ public class ProcessReading
     public bool IsSigned { get; set; }
     public float RiskScore { get; set; }
     public bool IsSuspicious { get; set; }
+    public bool IsSuspended { get; set; }
 
     // TODO: StartupPersistence — Phase 3, requires ETW
 

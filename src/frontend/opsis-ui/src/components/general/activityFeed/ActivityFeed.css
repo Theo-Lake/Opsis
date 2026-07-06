@@ -1,0 +1,133 @@
+.activity-feed {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;                               /* let the list scroll inside a fixed-height card */
+	padding: 15px 16px;
+	border-radius: 12px;
+	background: #0d1120;                          /* match .stat-card / .iforest */
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	font-family: 'Poppins', sans-serif;
+	overflow: hidden;
+}
+
+/* ---------- header ---------- */
+/* wraps as whole phrases (kicker, then sub) when the card is narrow, instead of
+   breaking "CURRENT ACTIVITY" mid-word */
+.af-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 2px 10px;
+	margin-bottom: 4px;
+}
+
+.af-kicker {
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.1em;
+	white-space: nowrap;
+	color: rgba(255, 255, 255, 0.5);
+}
+
+.af-sub {
+	font-size: 12px;
+	white-space: nowrap;
+	color: rgba(255, 255, 255, 0.32);
+}
+
+.af-empty {
+	padding: 24px 2px 6px;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+/* ---------- list ---------- */
+/* scrolls when the feed grows past the card, so new events appear at the top and older
+   ones stay reachable without stretching the layout */
+.af-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.af-list::-webkit-scrollbar { width: 6px; }
+.af-list::-webkit-scrollbar-thumb {
+	background: rgba(255, 255, 255, 0.14);
+	border-radius: 3px;
+}
+
+.af-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 9px 2px;
+	border-top: 1px solid rgba(255, 255, 255, 0.05);
+	animation: af-in 0.35s ease;                 /* new rows slide in as they arrive */
+}
+
+.af-item:first-child {
+	border-top: none;
+}
+
+@keyframes af-in {
+	from { opacity: 0; transform: translateY(-5px); }
+	to   { opacity: 1; transform: none; }
+}
+
+.af-dot {
+	width: 8px;
+	height: 8px;
+	margin-top: 5px;                             /* aligns with the title's first line */
+	flex-shrink: 0;
+	border-radius: 50%;
+	background: currentColor;                     /* colour set inline per kind */
+	box-shadow: 0 0 8px currentColor;
+}
+
+.af-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	flex: 1;
+}
+
+/* full text, wrapping up to two lines instead of truncating */
+.af-title {
+	font-size: 12.5px;
+	font-weight: 600;
+	line-height: 1.3;
+	color: #ffffff;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.af-detail {
+	font-size: 11px;
+	line-height: 1.3;
+	color: rgba(255, 255, 255, 0.42);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.af-app {
+	color: #3b82f6;
+	font-weight: 600;
+}
+
+.af-time {
+	flex-shrink: 0;
+	margin-top: 1px;
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.3);
+	white-space: nowrap;
+}

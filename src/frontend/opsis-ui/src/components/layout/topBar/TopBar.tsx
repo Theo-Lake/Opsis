@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
-import { useTelemetry } from "../../context/TelemetryContext";
+import { useTelemetry } from "../../../context/TelemetryContext";
 import "./TopBar.css";
 
 interface TopBarProps {

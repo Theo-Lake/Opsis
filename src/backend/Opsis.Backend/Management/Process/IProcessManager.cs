@@ -12,6 +12,7 @@ public interface IProcessManager
     void openLocationbyId(int pid);
     string copyPathbyId(int pid);
 
-    void AIautomation(string decision, int pid, ProcessPriorityClass priority);
+    // true = action executed; false = user denied it (or a popup for this pid was already pending)
+    Task<bool> AIautomation(string decision, int pid, ProcessPriorityClass priority, string reason = "");
 
 }

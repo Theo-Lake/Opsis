@@ -13,3 +13,12 @@ obj/
 # OS
 .DS_Store
 Thumbs.db
+
+# ML
+src/ml/test/
+src/ml/model/features.csv
+src/ml/model/artifacts/
+src/ml/.venv-ml/
+__pycache__/
+/.vscode/
+/AI_PLAN.md

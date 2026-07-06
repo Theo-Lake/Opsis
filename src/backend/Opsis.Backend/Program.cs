@@ -9,17 +9,20 @@ using Opsis.Backend.Collectors.GPU;
 using Opsis.Backend.Collectors.Processes;
 using Opsis.Backend.Collectors.RAM;
 using Opsis.Backend.Management;
+using Opsis.Backend.Management.Policy;
 using Opsis.Backend.Services;
 using Opsis.Backend.Storage;
 using Opsis.Backend.TransportServices;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning); // silence per-request info + failure stack spam
 
 builder.Services.AddSingleton<MonitoringState>();
 builder.Services.AddHostedService<Worker>();
 
 builder.Services.AddSingleton<LhmComputer>();
+builder.Services.AddHostedService<LhmRefreshService>(); // sensor refresh off the tick path (~500ms of driver calls)
 
 builder.Services.AddSingleton<ICpuCollector, CpuCollector>();
 builder.Services.AddSingleton<CpuAnalyzer>();
@@ -39,7 +42,13 @@ builder.Services.AddSingleton<IGpuCollector, GpuCollector>();
 builder.Services.AddSingleton<GpuAnalyzer>();
 builder.Services.AddSingleton<GpuService>();
 
+builder.Services.AddSingleton<ActionConfirmation>();
+builder.Services.AddSingleton<ArgusFeed>();
+builder.Services.AddSingleton<ArgusMetrics>();
 builder.Services.AddSingleton<IProcessManager, ProcessManager>();
+
+builder.Services.AddHttpClient<MlEndpoint>();
+builder.Services.AddSingleton<IPolicyEngine,PolicyEngine>();
 
 builder.Services.AddDbContextFactory<OpsisDbContext>(options =>
     options.UseSqlite("Data Source=opsis.db"));
@@ -70,5 +79,8 @@ app.MapRamEndpoints();
 app.MapGpuEndpoints();
 app.MapProcessEndpoints();
 app.MapMonitoringEndpoints();
+app.Services.GetRequiredService<ActionConfirmation>().MapEndpoint(app);
+app.Services.GetRequiredService<ArgusFeed>().MapEndpoint(app);
+app.Services.GetRequiredService<ArgusMetrics>().MapEndpoint(app);
 
 app.Run();

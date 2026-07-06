@@ -1,0 +1,58 @@
+.settings-card {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 16px 18px;
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 12px;
+	transition: border-color 0.2s;
+}
+
+.settings-card-icon {
+	width: 34px;
+	height: 34px;
+	border-radius: 8px;
+	background: rgba(255, 255, 255, 0.05);
+	border: 1px solid rgba(255, 255, 255, 0.07);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: rgba(255, 255, 255, 0.5);
+	flex-shrink: 0;
+}
+
+.settings-card-body {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	flex: 1;
+	min-width: 0;
+}
+
+.settings-card-title {
+	font-family: 'Poppins', sans-serif;
+	font-size: 14px;
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.9);
+}
+
+.settings-card-desc {
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	color: rgba(255, 255, 255, 0.4);
+	line-height: 1.5;
+}
+
+/* Stacked card (icon row + content below, e.g. account login button) */
+.settings-card-stacked {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 12px;
+}
+
+.settings-card-row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}

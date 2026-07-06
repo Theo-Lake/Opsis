@@ -15,11 +15,11 @@ List:
     [ ] - should show an activity log that should be also implemented on overview, which is what opsis and argus have optimised, along with other stuff.
 
 [ ] - Finish Argus
-    [ ] - should have MLP and data graphs and all recommendations and should have some tweaks.
+    [x] - should have MLP and data graphs and all recommendations and should have some tweaks.
 
 [ ] - Maybe replace priorities with storage, a section that shows all previous logs of data and how long the user wants it saved for OR if they want to store it in Opsis cloud (has to pay).
 
-[ ] - Finish safe mode feature
+[x] - Finish safe mode feature
 
 [ ] - Add risk and Argus recommendations 
 
@@ -29,4 +29,49 @@ List:
 
 [ ] - try to fix issue with power draw in gpu and cpu and voltage and clock etc.
 
-[ ] - make process suspension and priority change buttons actually work.
+[x] - Make another popup that shows up when messing with Opsis related processes.
+
+[x] - Make it so backend send the current state of a process, if its suspended too.
+
+[ ] - Use frontend to label spikes and data to feed back into the model in the argus section (maybe analytics)
+
+[ ] - Analytics should show data from the db, and have some insightful graphs and stuff.
+
+[x] - Create notifications
+
+[x] - Create a setting in settings that asks is like: ask permission before all process kills. (safe mode already does this, but safe mode is for both suspending and killing)
+
+[x] - ActionConfirmation: server-side expiry for unanswered popups (auto-deny after 10 min,
+    pushes "ActionExpired" over SignalR so the frontend can show AUTO DENIED).
+
+[x] - PolicyEngine: roll back the ladder level when the user denies an action (AIautomation now
+    returns whether it ran; a continuation reverts _state on denial).
+
+[x] - Add everything onto program.cs and worker
+
+[x] - fetch safeMode from frontend.
+
+[x] - Create ML telemtry so that argus section has data on it.
+
+[ ] - Retrain scheduler: backend hosted service that runs retrain.py (use/retrain.py) when
+    retrainDays have passed since the last bundle, then restarts the scorer to load it.
+    The settings UI for retrainDays EXISTS (stepper, default 4d, localStorage) but nothing
+    consumes it yet - needs an endpoint/hub method to push retrainDays to the backend.
+
+[ ] - Wire "Allow Argus to kill" setting (UI done, default off): push to MonitoringState like
+    SafeMode, gate PolicyEngine's kill branch on it.
+
+[ ] - Wire "Suspended process watchdog" setting (UI done: toggle + minutes): PolicyEngine
+    tracks when each pid entered Suspended; past the limit -> notification (pairs with
+    argusNotifs + the notifications feature).
+
+[x] - Have an Argus Turn off/On button
+[x] - Fix settings persistance on backend
+
+[x] - make safemode in settings work.
+
+[ ] - Create a performance measurment for WITH argus and WITHOUT
+
+[ ] - add disk I/O
+
+[ ] - fix the just now jitter to make it only not show just now if it goes over 1s

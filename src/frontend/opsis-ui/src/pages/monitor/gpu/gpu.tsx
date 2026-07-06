@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import AppLayout from "../../../components/appLayout/AppLayout";
-import StatCard from "../../../components/statCard/StatCard";
-import VramCard from "../../../components/vramCard/VramCard";
+import AppLayout from "../../../components/layout/appLayout/AppLayout";
+import StatCard from "../../../components/general/statCard/StatCard";
+import VramCard from "../../../components/gpu/vramCard/VramCard";
 import PerCoreChart, {
 	type CoreSnapshot,
-} from "../../../components/perCoreChart/PerCoreChart";
+} from "../../../components/general/perCoreChart/PerCoreChart";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./gpu.css";
-import ProcessTable, { type ProcessEntry, type Priority, type SortCol } from "../../../components/processTable/ProcessTable";
+import ProcessTable, { type ProcessEntry, type Priority, type SortCol } from "../../../components/general/processTable/ProcessTable";
 
 const PRIORITY_MAP: Record<string, Priority> = {
 	"Idle":        "Idle",

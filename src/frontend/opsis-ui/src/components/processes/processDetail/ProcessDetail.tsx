@@ -11,10 +11,10 @@ import {
 	Check,
 	ShieldAlert,
 } from "lucide-react";
-import type { ProcessEntry } from "../processTable/ProcessTable";
+import type { ProcessEntry } from "../../general/processTable/ProcessTable";
 import "./ProcessDetail.css";
-import { useProcessActions, type BackendPriority } from "../../hooks/useProcess";
-import ConfirmDialog from "../confirmDialog/ConfirmDialog";
+import { useProcessActions, type BackendPriority } from "../../../hooks/useProcess";
+import ConfirmDialog from "../../general/confirmDialog/ConfirmDialog";
 
 interface ProcessDetailProps {
 	process: ProcessEntry;
@@ -33,6 +33,18 @@ const PRIORITY_OPTIONS: { value: BackendPriority; label: string }[] = [
 // Module-scoped so a pending priority change survives the detail popup being closed and reopened.
 const pendingPriorityByPid = new Map<number, string>();
 const pendingPriorityTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+// Optimistic bridge for the ~1 tick between a Suspend/Resume click and telemetry reflecting it.
+// Module-scoped so it survives the popup being closed and reopened within that window.
+const suspendedPids = new Set<number>();
+
+// Backend telemetry (p.isSuspended) is authoritative when present; the Set is only a fallback
+// for the brief window before the next tick catches up, or if detection returned nothing.
+function deriveSuspended(p: ProcessEntry): boolean {
+	if (p.isSuspended === true)  { suspendedPids.add(p.pid);    return true; }
+	if (p.isSuspended === false) { suspendedPids.delete(p.pid); return false; }
+	return suspendedPids.has(p.pid);
+}
 
 function clearPendingPriority(pid: number) {
 	pendingPriorityByPid.delete(pid);
@@ -87,10 +99,10 @@ export default function ProcessDetail({
 		}
 	}, [p.priority, pendingPriority, p.pid]);
 
-	const [isSuspended, setIsSuspended] = useState(false);
+	const [isSuspended, setIsSuspended] = useState(() => deriveSuspended(p));
 	useEffect(() => {
-		setIsSuspended(false);
-	}, [p.pid]);
+		setIsSuspended(deriveSuspended(p));
+	}, [p.pid, p.isSuspended]);
 
 	const [confirmAction, setConfirmAction] = useState<"kill" | "suspend" | null>(null);
 
@@ -224,6 +236,7 @@ export default function ProcessDetail({
 							className="pd-btn pd-btn-success"
 							onClick={() => {
 								resumeProcess(p.pid);
+								suspendedPids.delete(p.pid);
 								setIsSuspended(false);
 							}}
 						>
@@ -317,9 +330,10 @@ export default function ProcessDetail({
 						: `Are you sure you want to end ${p.name} (PID ${p.pid})? Unsaved data in this process may be lost.`
 				}
 				confirmLabel="Kill process"
-				tone={isHighRisk ? "danger" : undefined}
+				tone="danger"
 				onConfirm={() => {
 					killProcess(p.pid);
+						suspendedPids.delete(p.pid);
 					setConfirmAction(null);
 				}}
 				onCancel={() => setConfirmAction(null)}
@@ -338,6 +352,7 @@ export default function ProcessDetail({
 				tone="warning"
 				onConfirm={() => {
 					suspendProcess(p.pid);
+						suspendedPids.add(p.pid);
 					setIsSuspended(true);
 					setConfirmAction(null);
 				}}

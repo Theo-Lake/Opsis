@@ -8,6 +8,9 @@ public class StorageService : IStorageService
 {
     private readonly ILogger<StorageService> _logger;
     private readonly IDbContextFactory<OpsisDbContext> _contextFactory;
+    private static readonly Random _random = new();
+
+    private const int RandomSampleSize = 15;
 
     public StorageService(IDbContextFactory<OpsisDbContext> contextFactory, ILogger<StorageService> logger)
     {
@@ -101,11 +104,21 @@ public class StorageService : IStorageService
         {
             using var context = await _contextFactory.CreateDbContextAsync();
 
-            // Store top 10 CPU + top 10 RAM + all suspicious, deduplicated by PID
-            var toStore = readings.OrderByDescending(p => p.CpuUsage).Take(10)
+            // Top 10 CPU + top 10 RAM + all suspicious, deduplicated by PID
+            var extremes = readings.OrderByDescending(p => p.CpuUsage).Take(10)
                 .Union(readings.OrderByDescending(p => p.RamUsage).Take(10))
                 .Union(readings.Where(p => p.IsSuspicious))
-                .GroupBy(p => p.Pid).Select(g => g.First());
+                .GroupBy(p => p.Pid).Select(g => g.First())
+                .ToList();
+
+            // Plus a bounded random sample of everything else, so quiet/typical processes
+            // build up baseline coverage over time for anomaly-detection training data.
+            var extremePids = extremes.Select(p => p.Pid).ToHashSet();
+            var sample = readings.Where(p => !extremePids.Contains(p.Pid))
+                .OrderBy(_ => _random.Next())
+                .Take(RandomSampleSize);
+
+            var toStore = extremes.Concat(sample);
 
             foreach (var process in toStore)
             {
