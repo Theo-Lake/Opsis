@@ -27,6 +27,18 @@ The backend is a .NET Worker Service. It runs continuously, collecting telemetry
 
 ---
 
+---
+
+### ML Model - Argus
+
+```bash
+cd src/ml/use
+python run.py
+```
+
+The ML is a Predictive Isolation Forest Model, which uses the stored telemetry data to train itself and make predictions.
+---
+
 ### Frontend (Tauri desktop app)
 
 ```bash
