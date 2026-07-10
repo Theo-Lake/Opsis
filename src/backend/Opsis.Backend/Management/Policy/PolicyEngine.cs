@@ -14,6 +14,7 @@ public class PolicyEngine : IPolicyEngine
     private readonly ProcessCache _processCache;
     private readonly ArgusFeed _feed;
     private readonly ArgusMetrics _metrics;
+    private readonly MonitoringState _monitoring;   // user's live Priorities/Exclusions config
 
     private const int HOLD = 3;     // ticks to hold a rung before escalating - lets it take effect
     private const int COOLDOWN = 3; // consecutive clean ticks before stepping one rung back down
@@ -43,7 +44,17 @@ public class PolicyEngine : IPolicyEngine
     // on a thread-pool thread when the user answers the popup.
     private readonly ConcurrentDictionary<int, (Level level, int badTicks, int cleanTicks)> _state = new();
 
-    public PolicyEngine(ILogger<PolicyEngine> logger, IProcessManager processManager, ProcessAnalyzer processAnalyzer, ProcessCache processCache, ArgusFeed feed, ArgusMetrics metrics)
+    // PIDs we've boosted for user-ranked apps -> the class we applied. Tracked so we can restore
+    // the original priority when the app is un-ranked, exits, or Argus is turned off, and re-tier
+    // it when the user reorders the ranks.
+    private readonly ConcurrentDictionary<int, ProcessPriorityClass> _boosted = new();
+
+    // Focus demotions: healthy non-priority apps eased to BelowNormal while the user has
+    // priorities set, so the ranked apps have room. Tracked for restore on release.
+    private readonly ConcurrentDictionary<int, byte> _demoted = new();
+    private bool _focusWasOn;   // last tick's "priorities set" state - drives the one-shot feed item
+
+    public PolicyEngine(ILogger<PolicyEngine> logger, IProcessManager processManager, ProcessAnalyzer processAnalyzer, ProcessCache processCache, ArgusFeed feed, ArgusMetrics metrics, MonitoringState monitoring)
     {
         _logger = logger;
         _processManager = processManager;
@@ -51,6 +62,7 @@ public class PolicyEngine : IPolicyEngine
         _processCache = processCache;
         _feed = feed;
         _metrics = metrics;
+        _monitoring = monitoring;
     }
 
     public void Evaluate(List<ProcessDiagnosis> diagnosis)
@@ -61,7 +73,18 @@ public class PolicyEngine : IPolicyEngine
         var riskById = snapshot.Select(_processAnalyzer.Analyze).ToDictionary(r => r.Pid);
         var ramById  = snapshot.ToDictionary(p => p.Pid, p => (double)p.RamUsage);
 
-        var live = new HashSet<int>();
+        // Snapshot the user's config once per tick (volatile ref reads are cheap + consistent).
+        var excluded    = _monitoring.Exclusions;
+        var prioritized = _monitoring.Priorities;   // ordered: index 0 = rank 1
+
+        // name -> rank (0 = top medal), built once so the per-process lookup is O(1).
+        var rankByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (var i = 0; i < prioritized.Count; i++) rankByName[prioritized[i]] = i;
+
+        var focusOn    = prioritized.Count > 0;   // full ladder engaged: others make room for the ranked apps
+        var live       = new HashSet<int>();
+        var boostedNow = new HashSet<int>();   // ranked + live this tick - drives boost reconciliation
+        var demotedNow = new HashSet<int>();   // focus-demoted + live this tick - same reconciliation idea
 
         foreach (var d in diagnosis)
         {
@@ -72,11 +95,38 @@ public class PolicyEngine : IPolicyEngine
                 d.Name.StartsWith("opsis", StringComparison.OrdinalIgnoreCase))
                 continue;   // hard floor - diagnose-only, never act
 
+            // User exclusions: runtime NeverTouch - diagnose only, never act.
+            if (excluded.Contains(d.Name))
+                continue;
+
+            // User priorities: protected floor (never throttled/suspended/killed) AND boosted by
+            // rank so the apps the user cares about win contention - rank 1 hardest.
+            if (rankByName.TryGetValue(d.Name, out var rank))
+            {
+                boostedNow.Add(d.Pid);
+                // Hand-off from the ladder: if Argus had it suspended, wake it - a protected app
+                // must never stay frozen. Then drop the ladder state; it's boost-managed now.
+                if (_state.TryRemove(d.Pid, out var prev) && prev.level == Level.Suspended)
+                    _processManager.resumeProcessById(d.Pid);
+                EnsureBoosted(d.Pid, d.Name, rank);
+                continue;
+            }
+
             var (level, badTicks, cleanTicks) = _state.GetValueOrDefault(d.Pid, (Level.None, 0, 0));
 
             if (!d.Anomaly)
             {
-                if (level == Level.None) continue;     // never touched - nothing to unwind
+                if (level == Level.None)
+                {
+                    // Full ladder: while priorities are set, healthy non-priority apps step down
+                    // to BelowNormal so the ranked apps win every tier (1 > 2 > 3 > rest).
+                    if (focusOn)
+                    {
+                        demotedNow.Add(d.Pid);
+                        EnsureDemoted(d.Pid);
+                    }
+                    continue;
+                }
 
                 // Recovery: one rung per COOLDOWN clean ticks, never straight back to full
                 // speed - a still-sick process released instantly just yo-yos (suspend ->
@@ -91,6 +141,11 @@ public class PolicyEngine : IPolicyEngine
                 else _state[d.Pid] = (level, 0, cleanTicks);
                 continue;
             }
+
+            // Anomalous: the ladder takes over from any focus demotion. No restore needed - the
+            // ladder starts at BelowNormal or lower, and the true original priority survives in
+            // ProcessManager's saved map (TryAdd keeps the first save) until full recovery.
+            _demoted.TryRemove(d.Pid, out _);
 
             // Fall back to a zeroed reading if the process left the cache mid-tick.
             riskById.TryGetValue(d.Pid, out var risk);
@@ -110,8 +165,6 @@ public class PolicyEngine : IPolicyEngine
                 _state.TryRemove(d.Pid, out _);
                 continue;                          // dead - don't also apply priority rungs to it
             }
-
-            // TODO floor: skip user-ranked apps entirely (never suspend/kill them).
 
             // RAM leak: priority only throttles CPU scheduling - a leaking process allocates
             // just as fast at Idle. Suspend is the only rung that stops it, so skip the ladder.
@@ -138,6 +191,75 @@ public class PolicyEngine : IPolicyEngine
 
         foreach (var pid in _state.Keys.Where(p => !live.Contains(p)).ToList())
             _state.TryRemove(pid, out _);          // forget exited processes
+
+        // Release boosts that no longer apply: the app was un-ranked, exited, or dropped out of
+        // this tick. Restores the priority it had before we raised it.
+        foreach (var pid in _boosted.Keys.Where(p => !boostedNow.Contains(p)).ToList())
+            Unboost(pid);
+
+        // Release focus demotions that no longer apply: priorities cleared, the app got
+        // ranked/excluded, entered the ladder, or exited.
+        foreach (var pid in _demoted.Keys.Where(p => !demotedNow.Contains(p)).ToList())
+            Undemote(pid);
+
+        // One feed item per focus transition - not one per demoted process (hundreds).
+        if (focusOn != _focusWasOn)
+        {
+            _focusWasOn = focusOn;
+            _feed.Push(focusOn ? "Focus engaged" : "Focus released",
+                focusOn ? "background apps eased below your priorities"
+                        : "background apps back to normal priority",
+                focusOn ? "action" : "recovery");
+            _logger.LogInformation("ArgusAI focus {State}: {Count} background process(es) affected",
+                focusOn ? "engaged" : "released", focusOn ? demotedNow.Count : 0);
+        }
+    }
+
+    // The full ladder: rank 1 -> High, rank 2 -> AboveNormal, rank 3 -> Normal, and (while any
+    // priorities are set) everything else -> BelowNormal, so the effective order is strictly
+    // 1 > 2 > 3 > rest. RealTime is off-limits - it can starve input/disk and freeze the box.
+    private static ProcessPriorityClass BoostFor(int rank) => rank switch
+    {
+        0 => ProcessPriorityClass.High,
+        1 => ProcessPriorityClass.AboveNormal,
+        _ => ProcessPriorityClass.Normal,
+    };
+
+    // Pin a user-ranked process to its rank's class. setPriorityProcessById saves the real
+    // original on FIRST touch (TryAdd), so re-tiering after a reorder still hands the true original
+    // back on Unboost. Raw (no popup): a user-set priority is the user's own call, not an AI action.
+    private void EnsureBoosted(int pid, string name, int rank)
+    {
+        var target = BoostFor(rank);
+        var existed = _boosted.TryGetValue(pid, out var applied);
+        if (existed && applied == target) return;      // already at the right level
+        _processManager.setPriorityProcessById(pid, target);
+        _boosted[pid] = target;
+        if (!existed)
+            _feed.Push($"Prioritising {name}", $"your #{rank + 1} - pinned to {target}", "action");
+        _logger.LogInformation("ArgusAI pinned {Pid} ({Name}) rank {Rank} -> {Class}", pid, name, rank + 1, target);
+    }
+
+    private void Unboost(int pid)
+    {
+        if (!_boosted.TryRemove(pid, out _)) return;
+        _processManager.restorePriorityProcessById(pid);
+        _logger.LogInformation("ArgusAI released boost on {Pid}", pid);
+    }
+
+    // Ease a healthy non-priority app to BelowNormal while focus is on, once per episode. Raw (no
+    // popup): making room for the user's own ranked apps is their call, not an AI action. No feed
+    // item here - hundreds run at once; the focus transition posts a single summary instead.
+    private void EnsureDemoted(int pid)
+    {
+        if (!_demoted.TryAdd(pid, 0)) return;          // already demoted
+        _processManager.setPriorityProcessById(pid, ProcessPriorityClass.BelowNormal);
+    }
+
+    private void Undemote(int pid)
+    {
+        if (!_demoted.TryRemove(pid, out _)) return;
+        _processManager.restorePriorityProcessById(pid);
     }
 
     // User turned Argus off: undo everything still held. Raw methods on purpose - handing the
@@ -153,6 +275,14 @@ public class PolicyEngine : IPolicyEngine
             _processManager.restorePriorityProcessById(pid);
             _logger.LogInformation("ArgusAI released {Pid} (was {Level})", pid, s.level);
         }
+
+        // Boosts and focus demotions are Argus-applied too - drop them all so nothing stays
+        // pinned or eased behind its back. Focus re-announces if Argus comes back on.
+        foreach (var pid in _boosted.Keys.ToList())
+            Unboost(pid);
+        foreach (var pid in _demoted.Keys.ToList())
+            Undemote(pid);
+        _focusWasOn = false;
 
         if (held.Count > 0)
             _feed.Push("Argus turned off", $"released {held.Count} restricted process(es)", "recovery");

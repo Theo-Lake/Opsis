@@ -1,0 +1,46 @@
+/* Database page layout - scoped under .database-page. (The trend-card styles that used to live
+   here were a stray copy of Tgraph.css, which the component already imports itself.) */
+
+.database-page {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	flex: 1;
+	min-height: 0;
+}
+
+.database-page .db-section-title {
+	font-family: 'Poppins', sans-serif;
+	font-size: 15px;
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.9);
+}
+
+/* KPI cards row, equal width. */
+.database-page .stat-row {
+	display: flex;
+	gap: 14px;
+	flex-shrink: 0;
+}
+
+.database-page .stat-row .stat-card {
+	flex: 1;
+}
+
+/* TGraph and DataShares each render their own internal grid, so these rows just hold them. */
+.database-page .chart-row,
+.database-page .shares-row {
+	flex-shrink: 0;
+}
+
+/* The table viewer sets height:100% internally, so it needs a sized parent or it collapses to
+   nothing (this was the "DbTable is broken" bug). Give it a real min-height to fill. */
+.database-page .table-row {
+	display: flex;
+	min-height: 460px;
+}
+
+.database-page .table-row .dbv-layout {
+	flex: 1;
+	min-width: 0;
+}

@@ -1,0 +1,79 @@
+:root {
+  --card: #0d1120;
+  --card-border: rgba(255, 255, 255, 0.06);
+  --text-muted: rgba(255, 255, 255, 0.4);
+  --accent-red: #f87171;
+}
+
+/* risk-prefixed so it doesn't collide with the database Tgraph's .trend-card. */
+.risk-trend-card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 20px;
+  max-width: 700px;
+}
+
+.trend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.trend-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* risk-prefixed so it doesn't collide with the TopBar's .live-dot. */
+.risk-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-red);
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+.badge-red {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 20px;
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  background: rgba(248, 113, 113, 0.08);
+  color: var(--accent-red);
+}
+
+.chart-area {
+  height: 180px;
+  position: relative;
+}
+
+.chart-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.axis-labels {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 10px;
+  margin-top: 8px;
+}
+
+.axis-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}

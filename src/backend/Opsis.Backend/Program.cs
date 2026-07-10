@@ -50,6 +50,10 @@ builder.Services.AddSingleton<IProcessManager, ProcessManager>();
 builder.Services.AddHttpClient<MlEndpoint>();
 builder.Services.AddSingleton<IPolicyEngine,PolicyEngine>();
 
+// Retrain scheduler: singleton (so the hub + endpoint can reach it) that also runs as a hosted service.
+builder.Services.AddSingleton<RetrainScheduler>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<RetrainScheduler>());
+
 builder.Services.AddDbContextFactory<OpsisDbContext>(options =>
     options.UseSqlite("Data Source=opsis.db"));
 builder.Services.AddSingleton<IStorageService, StorageService>();
@@ -82,5 +86,6 @@ app.MapMonitoringEndpoints();
 app.Services.GetRequiredService<ActionConfirmation>().MapEndpoint(app);
 app.Services.GetRequiredService<ArgusFeed>().MapEndpoint(app);
 app.Services.GetRequiredService<ArgusMetrics>().MapEndpoint(app);
+app.Services.GetRequiredService<RetrainScheduler>().MapEndpoint(app);
 
 app.Run();

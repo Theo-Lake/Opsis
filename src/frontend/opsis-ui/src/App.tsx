@@ -8,15 +8,16 @@ import CPU from "./pages/monitor/cpu/cpu";
 import RAM from "./pages/monitor/ram/ram";
 import Processes from "./pages/monitor/processes/processes";
 import GPU from "./pages/monitor/gpu/gpu";
-import Priorities from "./pages/monitor/priorities/priorities";
-import Modes from "./pages/monitor/modes/modes";
-import Risk from "./pages/monitor/risk/risk";
-import Analytics from "./pages/monitor/analytics/analytics";
-import Argus from "./pages/monitor/argus/argus";
-import Settings from "./pages/account/settings/settings";
-import ArgusToastHost from "./pages/toast/ArgusToastHost";
+import Priorities from "./pages/optimize/priorities/priorities";
+import Risk from "./pages/analyze/risk/risk";
+import Analytics from "./pages/analyze/analytics/analytics";
+import Argus from "./pages/optimize/argus/argus";
+import Settings from "./pages/analyze/settings/settings";
+import ArgusToastHost from "./pages/popup/ArgusToastHost";
 import { TelemetryProvider } from "./context/TelemetryContext";
 import { MonitoringProvider } from "./context/MonitoringContext";
+import { ModesProvider } from "./context/ModesContext";
+import Database from "./pages/analyze/database/database";
 
 // The toast host loads the same app with ?toasts=1 (MemoryRouter ignores real URLs, so a query
 // flag picks the mode). It renders ONLY the notification stack - no providers, router, or nav.
@@ -52,7 +53,9 @@ function App() {
 			if (!raw) return;
 			const s = JSON.parse(raw);
 			if (s.minimiseToTray !== undefined) {
-				invoke("set_minimise_to_tray", { enabled: s.minimiseToTray }).catch(console.error);
+				invoke("set_minimise_to_tray", {
+					enabled: s.minimiseToTray,
+				}).catch(console.error);
 			}
 		} catch {}
 		ensureToastHost().catch(console.error);
@@ -63,22 +66,25 @@ function App() {
 	return (
 		<TelemetryProvider>
 			<MonitoringProvider>
-				<MemoryRouter>
-				<Routes>
-					<Route path="/" element={<Splash />} />
-					<Route path="/overview" element={<Overview />} />
-					<Route path="/cpu" element={<CPU />} />
-					<Route path="/ram" element={<RAM />} />
-					<Route path="/processes" element={<Processes />} />
-					<Route path="/gpu" element={<GPU />} />
-					<Route path="/priorities" element={<Priorities />} />
-					<Route path="/modes" element={<Modes />} />
-					<Route path="/risk" element={<Risk />} />
-					<Route path="/analytics" element={<Analytics />} />
-					<Route path="/argus" element={<Argus />} />
-					<Route path="/settings" element={<Settings />} />
-				</Routes>
-				</MemoryRouter>
+				<ModesProvider>
+					<MemoryRouter>
+						<Routes>
+							<Route path="/" element={<Splash />} />
+							<Route path="/overview" element={<Overview />} />
+							<Route path="/cpu" element={<CPU />} />
+							<Route path="/ram" element={<RAM />} />
+							<Route path="/processes" element={<Processes />} />
+							<Route path="/gpu" element={<GPU />} />
+							<Route path="/priorities" element={<Priorities />} />
+							<Route path="/modes" element={<Priorities />} />
+							<Route path="/risk" element={<Risk />} />
+							<Route path="/analytics" element={<Analytics />} />
+							<Route path="/argus" element={<Argus />} />
+							<Route path="/settings" element={<Settings />} />
+							<Route path="/database" element={<Database />} />
+						</Routes>
+					</MemoryRouter>
+				</ModesProvider>
 			</MonitoringProvider>
 		</TelemetryProvider>
 	);

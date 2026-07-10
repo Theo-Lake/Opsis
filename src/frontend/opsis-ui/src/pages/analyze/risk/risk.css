@@ -1,0 +1,66 @@
+/* Risk page layout - scoped under .risk-page so its row helpers don't leak into other pages
+   (the shared .top-row/.medium-row/.bottom-row names were never actually styled before). */
+
+.risk-page {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	flex: 1;
+	min-height: 0;
+}
+
+/* Row 1: three KPI cards + the compact risk gauge, all equal width and height. */
+.risk-page .top-row {
+	display: flex;
+	gap: 14px;
+	flex-shrink: 0;
+	align-items: stretch;
+}
+
+.risk-page .top-row .stat-card,
+.risk-page .top-row .gauge-card {
+	flex: 1;
+}
+
+/* Row 2: full-width trend chart (component caps at 700px on its own). */
+.risk-page .medium-row {
+	flex-shrink: 0;
+}
+
+.risk-page .medium-row .risk-trend-card {
+	max-width: none;
+}
+
+/* Row 3: high-risk process list + activity heatmap, side by side. */
+.risk-page .bottom-row {
+	display: flex;
+	gap: 14px;
+	align-items: stretch;
+}
+
+.risk-page .bottom-row .process-card,
+.risk-page .bottom-row .heatmap-card {
+	flex: 1;
+	max-width: none;
+}
+
+/* Shared no-data placeholder for the risk cards, in the app's muted style. */
+.risk-empty {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	min-height: 120px;
+	padding: 24px;
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.25);
+}
+
+/* Keep the process list + heatmap side by side in normal (non-fullscreen) windows; only stack
+   when genuinely too narrow for two cards. */
+@media (max-width: 620px) {
+	.risk-page .bottom-row {
+		flex-direction: column;
+	}
+}

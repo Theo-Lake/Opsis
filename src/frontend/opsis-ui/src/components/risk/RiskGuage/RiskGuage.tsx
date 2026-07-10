@@ -1,0 +1,71 @@
+import React from "react";
+import "./RiskGuage.css";
+
+interface RiskGaugeProps {
+	percentage?: number; // 0-100 overall risk; undefined = no data
+	label?: string; // e.g. "Elevated"
+	activeVectors?: number; // "N critical vectors" footer line
+	recommendation?: string; // footer alert text
+}
+
+// Compact card sized to sit in the same row as the StatCards. No props = no-data state.
+// TODO(logic): feed `percentage` + `label` from the backend overall risk score, and
+// `activeVectors` + `recommendation` from the risk analyzer.
+const RiskGauge: React.FC<RiskGaugeProps> = ({
+	percentage,
+	label,
+	activeVectors,
+	recommendation,
+}) => {
+	const radius = 26;
+	const circumference = 2 * Math.PI * radius;
+	const hasData = percentage !== undefined;
+	const offset = circumference - ((percentage ?? 0) / 100) * circumference;
+
+	return (
+		<div className="gauge-card">
+			<span className="gauge-label">Current Risk Level</span>
+
+			<div className="gauge-body">
+				<div className="ring-container">
+					<svg width="64" height="64" viewBox="0 0 64 64">
+						<circle cx="32" cy="32" r={radius} className="ring-bg" />
+						{hasData && (
+							<circle
+								cx="32"
+								cy="32"
+								r={radius}
+								className="ring-fill"
+								strokeDasharray={circumference}
+								strokeDashoffset={offset}
+								transform="rotate(-90 32 32)"
+							/>
+						)}
+					</svg>
+				</div>
+
+				<div className="gauge-readout">
+					<span className={`gauge-value${hasData ? "" : " nodata"}`}>
+						{hasData ? `${percentage}%` : "—"}
+					</span>
+					<span className="gauge-sublabel">
+						{hasData ? label ?? "" : "no data"}
+					</span>
+				</div>
+			</div>
+
+			{hasData && (activeVectors != null || recommendation) && (
+				<div className="gauge-footer">
+					{activeVectors != null && (
+						<span>{activeVectors} critical vectors</span>
+					)}
+					{recommendation && (
+						<span className="gauge-alert">{recommendation}</span>
+					)}
+				</div>
+			)}
+		</div>
+	);
+};
+
+export default RiskGauge;

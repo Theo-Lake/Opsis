@@ -1,0 +1,262 @@
+import React, { useState, useMemo } from "react";
+import "./Tgraph.css";
+
+// ─── Types ─────────────────────────────────────────────────────────
+
+export interface DataPoint {
+	date: string; // e.g. "Jun 9"
+	value: number; // raw value
+	label?: string; // optional annotation shown above the point
+}
+
+export interface TrendConfig {
+	title: string;
+	color: string; // hex stroke color, e.g. "#4a9eff"
+	glowColor: string; // rgba for area fill, e.g. "rgba(74,158,255,0.2)"
+	unit: string; // unit suffix for labels
+	data: DataPoint[];
+}
+
+export interface DataTrendsProps {
+	recordsTrend: TrendConfig;
+	storageTrend: TrendConfig;
+}
+
+// ─── Helpers ───────────────────────────────────────────────────────
+
+interface NormalizedPoint {
+	x: number;
+	y: number;
+	value: number;
+	date: string;
+	label?: string;
+}
+
+function normalizePoints(
+	data: DataPoint[],
+	width: number,
+	height: number,
+	padding = 16,
+): NormalizedPoint[] {
+	const maxVal = Math.max(...data.map((d) => d.value));
+	const minVal = Math.min(...data.map((d) => d.value));
+	const range = maxVal - minVal || 1;
+	const plotH = height - padding * 2;
+	const plotW = width - padding * 2;
+
+	return data.map((d, i) => ({
+		x: padding + (i / (data.length - 1)) * plotW,
+		y: padding + plotH - ((d.value - minVal) / range) * plotH,
+		value: d.value,
+		date: d.date,
+		label: d.label,
+	}));
+}
+
+function buildAreaPath(points: NormalizedPoint[], height: number): string {
+	if (points.length === 0) return "";
+	const line = points
+		.map((p, i) => `${i === 0 ? "M" : "L"}${p.x},${p.y}`)
+		.join(" ");
+	const last = points[points.length - 1];
+	const first = points[0];
+	return `${line} L${last.x},${height} L${first.x},${height} Z`;
+}
+
+function buildLinePath(points: NormalizedPoint[]): string {
+	if (points.length === 0) return "";
+	let d = `M${points[0].x},${points[0].y}`;
+	for (let i = 1; i < points.length; i++) {
+		const prev = points[i - 1];
+		const curr = points[i];
+		const midX = (prev.x + curr.x) / 2;
+		d += ` Q${midX},${prev.y} ${curr.x},${curr.y}`;
+	}
+	return d;
+}
+
+// ─── Single Trend Chart ──────────────────────────────────────────
+
+interface SingleTrendChartProps {
+	config: TrendConfig;
+	timeRange: "1W" | "2W" | "4W";
+	onTimeChange: (range: "1W" | "2W" | "4W") => void;
+}
+
+const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
+	config,
+	timeRange,
+	onTimeChange,
+}) => {
+	const { title, color, glowColor, unit, data } = config;
+
+	const slicedData = useMemo(() => {
+		if (timeRange === "1W") return data.slice(-7);
+		if (timeRange === "2W") return data.slice(-14);
+		return data;
+	}, [data, timeRange]);
+
+	const points = useMemo(
+		() => normalizePoints(slicedData, 500, 140, 16),
+		[slicedData],
+	);
+
+	const areaPath = useMemo(() => buildAreaPath(points, 140), [points]);
+	const linePath = useMemo(() => buildLinePath(points), [points]);
+
+	const maxPoint = useMemo(
+		() => points.reduce((a, b) => (a.value > b.value ? a : b), points[0]),
+		[points],
+	);
+	const endPoint = points[points.length - 1];
+
+	const gradientId = `grad-${title.replace(/\s+/g, "-").toLowerCase()}`;
+
+	// Need at least two points to draw a line; otherwise show the no-data state.
+	const hasData = slicedData.length >= 2;
+
+	return (
+		<div
+			className="trend-card"
+			style={{ "--trend-color": color } as React.CSSProperties}
+		>
+			<div className="trend-card__glow" />
+
+			<div className="trend-card__header">
+				<h3 className="trend-card__title">{title}</h3>
+				<div className="trend-tabs">
+					{(["1W", "2W", "4W"] as const).map((range) => (
+						<button
+							key={range}
+							onClick={() => onTimeChange(range)}
+							className={`trend-tab ${timeRange === range ? "trend-tab--active" : ""}`}
+						>
+							{range}
+						</button>
+					))}
+				</div>
+			</div>
+
+			{!hasData ? (
+				<div className="trend-empty">No data yet</div>
+			) : (
+			<>
+			<svg className="trend-chart" viewBox="0 0 500 140">
+				<defs>
+					<linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+						<stop offset="0%" stopColor={glowColor} />
+						<stop offset="100%" stopColor="rgba(0,0,0,0)" />
+					</linearGradient>
+				</defs>
+
+				{/* Grid lines */}
+				{[35, 70, 105].map((y) => (
+					<line
+						key={y}
+						x1={0}
+						y1={y}
+						x2={500}
+						y2={y}
+						className="trend-chart__grid-line"
+					/>
+				))}
+
+				{/* Area fill */}
+				<path
+					d={areaPath}
+					fill={`url(#${gradientId})`}
+					className="trend-chart__area"
+				/>
+
+				{/* Trend line */}
+				<path
+					d={linePath}
+					stroke={color}
+					className="trend-chart__line"
+				/>
+
+				{/* Data points */}
+				{points.map((p, i) => {
+					const isKey =
+						i === 0 ||
+						i === points.length - 1 ||
+						p.value === maxPoint.value;
+					return (
+						<circle
+							key={i}
+							cx={p.x}
+							cy={p.y}
+							r={isKey ? 5 : 3}
+							fill={color}
+							className={`trend-chart__point ${isKey ? "trend-chart__point--key" : ""}`}
+						/>
+					);
+				})}
+
+				{/* Annotations */}
+				{maxPoint && (
+					<text
+						x={maxPoint.x}
+						y={maxPoint.y - 10}
+						fill={color}
+						textAnchor="middle"
+						className="trend-chart__label"
+					>
+						{maxPoint.label || `${maxPoint.value} ${unit}`}
+					</text>
+				)}
+				{endPoint && (
+					<text
+						x={endPoint.x}
+						y={endPoint.y - 10}
+						fill={color}
+						textAnchor="end"
+						className="trend-chart__label"
+					>
+						{endPoint.label || `${endPoint.value} ${unit}`}
+					</text>
+				)}
+			</svg>
+
+			<div className="trend-axis">
+				{slicedData
+					.filter(
+						(_, i) =>
+							i % Math.ceil(slicedData.length / 4) === 0 ||
+							i === slicedData.length - 1,
+					)
+					.map((d, i) => (
+						<span key={i} className="trend-axis__label">
+							{d.date}
+						</span>
+					))}
+			</div>
+			</>
+			)}
+		</div>
+	);
+};
+
+// ─── Main Export ─────────────────────────────────────────────────
+
+const Tgraph: React.FC<DataTrendsProps> = ({ recordsTrend, storageTrend }) => {
+	const [recordsRange, setRecordsRange] = useState<"1W" | "2W" | "4W">("4W");
+	const [storageRange, setStorageRange] = useState<"1W" | "2W" | "4W">("4W");
+
+	return (
+		<div className="trend-grid">
+			<SingleTrendChart
+				config={recordsTrend}
+				timeRange={recordsRange}
+				onTimeChange={setRecordsRange}
+			/>
+			<SingleTrendChart
+				config={storageTrend}
+				timeRange={storageRange}
+				onTimeChange={setStorageRange}
+			/>
+		</div>
+	);
+};
+
+export default Tgraph;

@@ -76,9 +76,14 @@
 	color: #2f6bff;
 }
 
+/* Bottom mode switcher: the button + its pop-up menu, anchored to the sidebar floor. */
+.mode-switch {
+	position: relative;
+	margin-top: auto;
+}
+
 .mode-toggle {
 	display: block;
-	margin-top: auto;
 	border-radius: 8px;
 	border: 1px solid rgba(47, 107, 255, 0.3);
 	background: rgba(47, 107, 255, 0.08);
@@ -94,9 +99,144 @@
 
 .mode-toggle .nav-item-inner {
 	white-space: nowrap;
+	gap: 8px;
 }
 
-.mode-toggle:hover {
+.mode-toggle:hover,
+.mode-toggle.open {
 	background: rgba(47, 107, 255, 0.18);
 	border-color: rgba(47, 107, 255, 0.6);
+}
+
+.mode-toggle-emoji {
+	font-size: 14px;
+	line-height: 1;
+	flex-shrink: 0;
+}
+
+.mode-toggle-icon {
+	flex-shrink: 0;
+}
+
+.mode-toggle-text {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-align: left;
+}
+
+.mode-toggle-chevron {
+	flex-shrink: 0;
+	transition: transform 0.15s;
+}
+
+.mode-toggle.open .mode-toggle-chevron {
+	transform: rotate(180deg);
+}
+
+/* Pop-up menu: floats above the button (bottom-anchored sidebar). */
+.mode-menu {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 0;
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 6px;
+	border-radius: 10px;
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	background: #131829;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+	max-height: 280px;
+	overflow-y: auto;
+	scrollbar-width: none;
+	z-index: 20;
+}
+
+.mode-menu::-webkit-scrollbar {
+	display: none;
+}
+
+.mode-menu-label {
+	font-family: 'Poppins', sans-serif;
+	font-size: 9px;
+	font-weight: 600;
+	letter-spacing: 0.1em;
+	color: rgba(255, 255, 255, 0.3);
+	padding: 4px 8px 2px;
+}
+
+.mode-option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 7px 8px;
+	border: none;
+	border-radius: 7px;
+	background: transparent;
+	color: rgba(255, 255, 255, 0.6);
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background 0.12s, color 0.12s;
+}
+
+.mode-option:hover {
+	background: rgba(255, 255, 255, 0.06);
+	color: rgba(255, 255, 255, 0.9);
+}
+
+.mode-option.active {
+	background: rgba(47, 107, 255, 0.15);
+	color: #ffffff;
+}
+
+.mode-option.active svg {
+	color: #2f6bff;
+	margin-left: auto;
+}
+
+.mode-option-emoji {
+	font-size: 14px;
+	line-height: 1;
+	flex-shrink: 0;
+}
+
+.mode-option-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.mode-menu-empty {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.35);
+	padding: 6px 8px;
+}
+
+.mode-menu-manage {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 7px 8px;
+	margin-top: 2px;
+	border: none;
+	border-top: 1px solid rgba(255, 255, 255, 0.07);
+	border-radius: 0 0 6px 6px;
+	background: transparent;
+	color: #7aa9ff;
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	font-weight: 500;
+	cursor: pointer;
+	transition: background 0.12s;
+}
+
+.mode-menu-manage:hover {
+	background: rgba(47, 107, 255, 0.1);
 }

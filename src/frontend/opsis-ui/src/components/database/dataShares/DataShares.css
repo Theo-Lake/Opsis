@@ -1,0 +1,132 @@
+/* DataShares.css
+   Circular progress data share cards for Opsis
+   ------------------------------------------------ */
+
+/* ─── Grid Wrapper ─── */
+/* 2x2: two cards side by side, two below. Stays 2-wide even in a smaller (non-fullscreen)
+   window; only drops to a single column when genuinely too narrow for two cards. */
+.shares-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 480px) {
+  .shares-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ─── Share Card ─── */
+.share-card {
+  background: #0d1120;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.share-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+}
+
+/* Top accent glow line */
+.share-card__glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--share-color), transparent);
+  opacity: 0.6;
+}
+
+/* ─── Title ─── */
+.share-card__title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: rgba(255, 255, 255, 0.4);
+  margin: 0 0 16px 0;
+}
+
+/* ─── Card Body (ring + stats side by side) ─── */
+.share-card__body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* ─── Circular Progress Ring ─── */
+.share-ring {
+  position: relative;
+  width: 90px;
+  height: 90px;
+  flex-shrink: 0;
+}
+
+.share-ring__svg {
+  width: 90px;
+  height: 90px;
+  transform: rotate(-90deg);
+}
+
+.share-ring__track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.05);
+  stroke-width: 8;
+}
+
+.share-ring__progress {
+  fill: none;
+  stroke: var(--share-color);
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1s ease;
+}
+
+.share-ring__label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.share-ring__value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--share-color);
+}
+
+.share-ring__value.nodata {
+  color: rgba(255, 255, 255, 0.3);
+}
+
+/* ─── Stats List ─── */
+.share-stats {
+  flex: 1;
+}
+
+.share-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0;
+}
+
+.share-stat__label {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.share-stat__value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--share-color);
+}

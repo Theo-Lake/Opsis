@@ -9,6 +9,10 @@ actions here.
     uvicorn scorer:app --port 8077
 """
 import math
+import os
+import subprocess
+import sys
+import threading
 import time
 from collections import defaultdict, deque
 import pandas as pd
@@ -16,21 +20,29 @@ import joblib
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-B = joblib.load("artifacts/opsis_detector.joblib")
-MODEL, THR, FEAT = B["model"], B["threshold"], B["feature_order"]
-NAME_THR = B["name_thresholds"]            # per-program iso cutoff (stricter for heavy apps)
-BASE, GBASE = B["baselines"], B["global_baseline"]
-# Plain-dict copy of the baselines: pandas .loc costs ~0.2ms per lookup, and at ~400 processes
-# per tick that dominates scoring latency. Built once here, O(1) lookups forever after.
-BASE_D = {name: (r.cpu_mean, r.cpu_std, r.ram_mean, r.ram_std) for name, r in BASE.iterrows()}
-K = B["config"]["trend_window"]            # 10-tick climb window
-N_SUS = B["config"]["n_sustain"]           # 3 consecutive ticks
-CLIMB_MIN_Z = B["config"]["climb_min_z"]   # climb rule needs Z above this (below = not a spike)
 MAXGAP = 5.0                               # seconds; a bigger gap voids rates
 
-# Least-squares slope weights for the K+1 window points (same fit as explore.add_trend_features).
-LS_W = [i - K / 2 for i in range(K + 1)]
-LS_DENOM = sum(w * w for w in LS_W)
+
+def _load_bundle():
+    """Load (or reload) the persisted detector into module globals. Runs at startup and again on
+    POST /retrain after retrain.py writes a fresh bundle - so a retrain needs no server restart."""
+    global B, MODEL, THR, FEAT, NAME_THR, BASE, GBASE, BASE_D, K, N_SUS, CLIMB_MIN_Z, LS_W, LS_DENOM
+    B = joblib.load("artifacts/opsis_detector.joblib")
+    MODEL, THR, FEAT = B["model"], B["threshold"], B["feature_order"]
+    NAME_THR = B["name_thresholds"]            # per-program iso cutoff (stricter for heavy apps)
+    BASE, GBASE = B["baselines"], B["global_baseline"]
+    # Plain-dict copy of the baselines: pandas .loc costs ~0.2ms per lookup, and at ~400 processes
+    # per tick that dominates scoring latency. Built once here, O(1) lookups forever after.
+    BASE_D = {name: (r.cpu_mean, r.cpu_std, r.ram_mean, r.ram_std) for name, r in BASE.iterrows()}
+    K = B["config"]["trend_window"]            # 10-tick climb window
+    N_SUS = B["config"]["n_sustain"]           # 3 consecutive ticks
+    CLIMB_MIN_Z = B["config"]["climb_min_z"]   # climb rule needs Z above this (below = not a spike)
+    # Least-squares slope weights for the K+1 window points (same fit as explore.add_trend_features).
+    LS_W = [i - K / 2 for i in range(K + 1)]
+    LS_DENOM = sum(w * w for w in LS_W)
+
+
+_load_bundle()
 
 hist = defaultdict(lambda: deque(maxlen=K + 1))   # per-PID recent computed rows
 streak = defaultdict(int)                          # per-PID consecutive-anomaly count
@@ -159,6 +171,33 @@ def score(req: Req):
 
     _log_tick(out)
     return out
+
+
+_retrain_lock = threading.Lock()
+_retraining = False
+
+
+@app.post("/retrain")
+def retrain():
+    """Retrain the detector (use/retrain.py: explore -> train_model), then hot-reload the fresh
+    bundle in-process. The current model keeps serving /score until the swap - so no downtime."""
+    global _retraining
+    with _retrain_lock:
+        if _retraining:
+            return {"status": "busy"}          # a retrain is already running
+        _retraining = True
+    try:
+        here = os.path.dirname(os.path.abspath(__file__))       # model/
+        rc = subprocess.run([sys.executable, "use/retrain.py"], cwd=here).returncode
+        if rc != 0:
+            return {"status": "failed"}         # retrain.py bailed - the old model stays live
+        _load_bundle()                          # swap the new bundle in
+        hist.clear()                            # stored z-scores used the OLD baselines
+        streak.clear()
+        print("[retrain] done - model reloaded", flush=True)
+        return {"status": "ok"}
+    finally:
+        _retraining = False
 
 
 def _log_tick(out):

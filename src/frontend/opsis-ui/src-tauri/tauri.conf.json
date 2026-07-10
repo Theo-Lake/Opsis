@@ -15,7 +15,8 @@
         "title": "Opsis",
         "width": 960,
         "height": 660,
-        "backgroundColor": "#060a18"
+        "backgroundColor": "#060a18",
+        "dragDropEnabled": false
       }
     ],
     "security": {

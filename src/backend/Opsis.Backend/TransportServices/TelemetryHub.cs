@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using Opsis.Backend.Management.Policy;
 using Opsis.Backend.Models;
+using Opsis.Backend.Services;
 
 namespace Opsis.Backend.TransportServices;
 
@@ -8,11 +9,13 @@ public class TelemetryHub : Hub
 {
     private readonly MonitoringState _state;
     private readonly IPolicyEngine _policyEngine;
+    private readonly RetrainScheduler _retrain;
 
-    public TelemetryHub(MonitoringState state, IPolicyEngine policyEngine)
+    public TelemetryHub(MonitoringState state, IPolicyEngine policyEngine, RetrainScheduler retrain)
     {
         _state = state;
         _policyEngine = policyEngine;
+        _retrain = retrain;
     }
 
     public static async Task BroadcastAsync(IHubContext<TelemetryHub> context,
@@ -65,6 +68,29 @@ public class TelemetryHub : Hub
     {
         _state.ArgusEnabled = on;
         if (!on) _policyEngine.ReleaseAll();   // never leave processes frozen behind Argus's back
+        return Task.CompletedTask;
+    }
+
+    public Task SetRetrainDays(int days)
+    {
+        _retrain.SetIntervalDays(days);
+        return Task.CompletedTask;
+    }
+
+    // Priorities page: the ordered list of apps the user wants protected + boosted. Sent as
+    // process names (not PIDs) so it survives PID churn - see MonitoringState. The PolicyEngine
+    // reads this fresh each Argus tick, so the change takes effect on the next pass.
+    public Task SetPriorities(string[] names)
+    {
+        _state.SetPriorities(names);
+        return Task.CompletedTask;
+    }
+
+    // Priorities page: apps the user marked "never optimize". A runtime extension of the engine's
+    // built-in NeverTouch set - Argus diagnoses them but never throttles/suspends/kills them.
+    public Task SetExclusions(string[] names)
+    {
+        _state.SetExclusions(names);
         return Task.CompletedTask;
     }
 }

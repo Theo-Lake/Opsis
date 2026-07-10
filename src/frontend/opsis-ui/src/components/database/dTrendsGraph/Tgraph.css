@@ -1,0 +1,154 @@
+/* Tgraph.css
+   Dark-theme analytics trend charts for Opsis
+   ------------------------------------------------ */
+
+/* ─── Base Card ─── */
+.trend-card {
+  background: #0d1120;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  padding: 20px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.trend-card:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+}
+
+/* Top accent glow line */
+.trend-card__glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--trend-color), transparent);
+  opacity: 0.6;
+}
+
+/* ─── Header ─── */
+.trend-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.trend-card__title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: rgba(255, 255, 255, 0.4);
+  margin: 0;
+}
+
+/* ─── Time Tabs ─── */
+.trend-tabs {
+  display: flex;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.trend-tab {
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.4);
+  font-family: inherit;
+}
+
+.trend-tab:hover {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.trend-tab--active {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* ─── No-data state ─── */
+.trend-empty {
+  height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Poppins', sans-serif;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.25);
+}
+
+/* ─── Chart SVG ─── */
+.trend-chart {
+  width: 100%;
+  height: 160px;
+  display: block;
+}
+
+.trend-chart__grid-line {
+  stroke: rgba(255, 255, 255, 0.03);
+  stroke-dasharray: 4;
+}
+
+.trend-chart__area {
+  opacity: 1;
+}
+
+.trend-chart__line {
+  fill: none;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.trend-chart__point {
+  stroke: #0d1120;
+  stroke-width: 2;
+}
+
+.trend-chart__point--key {
+  filter: drop-shadow(0 0 6px var(--trend-color));
+}
+
+.trend-chart__label {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+/* ─── X-Axis ─── */
+.trend-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.trend-axis__label {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+/* ─── Grid Layout (optional wrapper) ─── */
+/* Keep the two charts side by side in a normal (non-maximized) window; only stack when genuinely
+   too narrow for two. */
+.trend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+
+@media (max-width: 640px) {
+  .trend-grid {
+    grid-template-columns: 1fr;
+  }
+}

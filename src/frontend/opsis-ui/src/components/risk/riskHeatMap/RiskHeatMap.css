@@ -1,0 +1,95 @@
+/* ─── CSS Variables (match your project theme) ─── */
+:root {
+  --bg: #080b14;
+  --card: #0d1120;
+  --card-border: rgba(255, 255, 255, 0.06);
+  --text-muted: rgba(255, 255, 255, 0.4);
+  --accent-red: #f87171;
+  --accent-amber: #fbbf24;
+}
+
+/* ─── Card Container ─── */
+.heatmap-card {
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 20px;
+  max-width: 520px;
+}
+
+.heatmap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.heatmap-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.heatmap-subtitle {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* ─── Live Pulse Dot ─── (risk-prefixed to avoid the TopBar's .live-dot) */
+.risk-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-red);
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+/* ─── Heatmap Grid ─── */
+.heatmap {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.heat-cell {
+  aspect-ratio: 1;
+  border-radius: 4px;
+  transition: transform 0.2s ease;
+  cursor: pointer;
+}
+
+.heat-cell:hover {
+  transform: scale(1.15);
+}
+
+/* ─── Legend ─── */
+.heat-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.heat-scale {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.heat-scale span {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}

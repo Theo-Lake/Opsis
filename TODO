@@ -75,3 +75,5 @@ List:
 [ ] - add disk I/O
 
 [ ] - fix the just now jitter to make it only not show just now if it goes over 1s
+
+[ ] - USE A COMPRESSION SERVICE TO MAKE THE DB MUCH SMALLER. AND DECOMPRESSION FOR TRAINING.

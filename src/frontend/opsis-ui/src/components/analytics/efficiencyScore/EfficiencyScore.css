@@ -1,0 +1,147 @@
+.eff-card {
+	position: relative;
+	overflow: hidden;
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 14px;
+	padding: 20px 22px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.eff-glow {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: linear-gradient(90deg, transparent, #22c55e, transparent);
+	opacity: 0.6;
+}
+
+.eff-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: 16px;
+}
+
+.eff-titles {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+}
+
+.eff-label {
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.eff-sub {
+	font-size: 12px;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.eff-scoreblock {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 2px;
+	flex-shrink: 0;
+}
+
+.eff-score {
+	font-family: 'Poppins', sans-serif;
+	font-size: 40px;
+	font-weight: 700;
+	line-height: 1;
+	color: #22c55e;
+}
+
+.eff-score.nodata {
+	color: rgba(255, 255, 255, 0.3);
+}
+
+.eff-max {
+	font-size: 16px;
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.35);
+	margin-left: 2px;
+}
+
+.eff-delta {
+	font-size: 12px;
+	font-weight: 600;
+	color: #22c55e;
+}
+
+.eff-delta.nodata {
+	color: rgba(255, 255, 255, 0.35);
+	font-weight: 400;
+}
+
+.eff-trend {
+	height: 90px;
+}
+
+.eff-trend-svg {
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.eff-trend-empty {
+	height: 90px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px dashed rgba(255, 255, 255, 0.07);
+	border-radius: 10px;
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	color: rgba(255, 255, 255, 0.25);
+}
+
+.eff-bar {
+	height: 8px;
+	border-radius: 6px;
+	background: rgba(255, 255, 255, 0.06);
+	overflow: hidden;
+}
+
+.eff-bar-fill {
+	height: 100%;
+	border-radius: 6px;
+	background: linear-gradient(90deg, #3b82f6, #22c55e);
+	transition: width 0.6s ease;
+}
+
+.eff-subs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 24px;
+}
+
+.eff-sub-item {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.eff-sub-label {
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	color: rgba(255, 255, 255, 0.45);
+}
+
+.eff-sub-value {
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.85);
+}

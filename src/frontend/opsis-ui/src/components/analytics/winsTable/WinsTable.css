@@ -1,0 +1,76 @@
+.wins-card {
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 14px;
+	padding: 18px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.wins-title {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.wins-table {
+	display: flex;
+	flex-direction: column;
+}
+
+.wins-head,
+.wins-row {
+	display: grid;
+	grid-template-columns: 32px 1fr 80px 100px;
+	align-items: center;
+	gap: 8px;
+	padding: 9px 4px;
+}
+
+.wins-head {
+	border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.wins-row {
+	border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.wins-row:last-child {
+	border-bottom: none;
+}
+
+.wins-col {
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.75);
+}
+
+.wins-head .wins-col {
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: rgba(255, 255, 255, 0.35);
+}
+
+.wins-col.rank {
+	text-align: center;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.wins-col.num {
+	text-align: right;
+	font-weight: 600;
+}
+
+.wins-empty {
+	padding: 32px 4px;
+	text-align: center;
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.25);
+}

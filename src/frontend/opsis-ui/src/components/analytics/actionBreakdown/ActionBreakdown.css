@@ -1,0 +1,112 @@
+.brk-card {
+	background: #0d1120;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	border-radius: 14px;
+	padding: 18px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.brk-title {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.brk-body {
+	display: flex;
+	align-items: center;
+	gap: 20px;
+}
+
+.brk-ring {
+	position: relative;
+	width: 120px;
+	height: 120px;
+	flex-shrink: 0;
+}
+
+.brk-ring svg {
+	width: 120px;
+	height: 120px;
+}
+
+.brk-track {
+	fill: none;
+	stroke: rgba(255, 255, 255, 0.05);
+	stroke-width: 10;
+}
+
+.brk-arc {
+	fill: none;
+	stroke-width: 10;
+	stroke-linecap: butt;
+	transition: stroke-dasharray 0.6s ease;
+}
+
+.brk-center {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+
+.brk-total {
+	font-family: 'Poppins', sans-serif;
+	font-size: 24px;
+	font-weight: 700;
+	color: rgba(255, 255, 255, 0.9);
+	line-height: 1;
+}
+
+.brk-total-label {
+	font-size: 10px;
+	color: rgba(255, 255, 255, 0.4);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+}
+
+.brk-legend {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.brk-legend-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+}
+
+.brk-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+	flex-shrink: 0;
+}
+
+.brk-legend-label {
+	flex: 1;
+	color: rgba(255, 255, 255, 0.6);
+}
+
+.brk-legend-val {
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.85);
+}
+
+.brk-empty {
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	color: rgba(255, 255, 255, 0.25);
+}

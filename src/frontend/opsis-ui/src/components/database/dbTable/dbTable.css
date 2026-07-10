@@ -1,0 +1,418 @@
+/* DbTableViewer.css
+   Database table browser for Opsis
+   ------------------------------------------------ */
+
+/* ─── Layout ─── */
+.dbv-layout {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 16px;
+  height: 100%;
+  min-height: 0;
+}
+
+@media (max-width: 900px) {
+  .dbv-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ─── Table Selector Sidebar ─── */
+.dbv-selector {
+  background: #0d1120;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.dbv-selector__header {
+  padding: 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.dbv-selector__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+  margin-bottom: 16px;
+}
+
+.dbv-selector__icon {
+  font-size: 16px;
+}
+
+.dbv-selector__stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.dbv-stat {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 10px;
+  padding: 12px;
+  text-align: center;
+}
+
+.dbv-stat__label {
+  display: block;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.4);
+  margin-bottom: 4px;
+}
+
+.dbv-stat__value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 20px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* Table list */
+.dbv-selector__list {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.dbv-table-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: left;
+  font-family: inherit;
+}
+
+.dbv-table-btn:hover {
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.dbv-table-btn--active {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--table-accent);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.dbv-table-btn__icon {
+  font-size: 14px;
+  opacity: 0.6;
+}
+
+.dbv-table-btn__name {
+  flex: 1;
+  font-weight: 600;
+}
+
+.dbv-table-btn__count {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+/* ─── Data Table ─── */
+.dbv-table-wrap {
+  background: #0d1120;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;   /* anchor the top accent glow (::before) */
+}
+
+.dbv-table-wrap::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--table-accent), transparent);
+  opacity: 0.6;
+}
+
+/* Header */
+.dbv-table-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.dbv-table-header__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dbv-table-header__icon {
+  font-size: 14px;
+  opacity: 0.6;
+}
+
+.dbv-table-header__name {
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.dbv-table-header__count {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.dbv-table-header__export {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-family: inherit;
+}
+
+.dbv-table-header__export:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.92);
+}
+
+/* Scroll area */
+.dbv-table-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+}
+
+/* Table */
+.dbv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.dbv-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.dbv-th {
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: rgba(255, 255, 255, 0.4);
+  background: #0d1120;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.15s ease;
+}
+
+.dbv-th:hover {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.dbv-th--id {
+  width: 50px;
+  text-align: center;
+}
+
+.dbv-sort-indicator {
+  margin-left: 4px;
+  font-size: 9px;
+  color: var(--table-accent);
+}
+
+/* Rows */
+.dbv-tr {
+  transition: background 0.15s ease;
+}
+
+.dbv-tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.015);
+}
+
+.dbv-tr:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.dbv-td {
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  color: rgba(255, 255, 255, 0.92);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.dbv-td--id {
+  text-align: center;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 11px;
+  width: 50px;
+}
+
+/* No-data state - centered message spanning the whole row. */
+.dbv-empty {
+  text-align: center;
+  padding: 48px 16px;
+  color: rgba(255, 255, 255, 0.25);
+  font-family: 'Poppins', sans-serif;
+  font-size: 13px;
+}
+
+/* Status pills */
+.dbv-status-pill {
+  display: inline-flex;
+  padding: 2px 10px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.dbv-status--critical {
+  color: #ff4757;
+}
+.dbv-status--critical .dbv-status-pill {
+  background: rgba(255, 71, 87, 0.1);
+  border: 1px solid rgba(255, 71, 87, 0.2);
+}
+
+.dbv-status--high {
+  color: #ff9f43;
+}
+.dbv-status--high .dbv-status-pill {
+  background: rgba(255, 159, 67, 0.1);
+  border: 1px solid rgba(255, 159, 67, 0.2);
+}
+
+.dbv-status--normal {
+  color: #2dd36f;
+}
+.dbv-status--normal .dbv-status-pill {
+  background: rgba(45, 211, 111, 0.1);
+  border: 1px solid rgba(45, 211, 111, 0.2);
+}
+
+.dbv-status--idle {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.dbv-status--off {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.dbv-status--on {
+  color: #3b82f6;
+}
+
+/* ─── Footer ─── */
+.dbv-table-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.dbv-table-footer__info {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.dbv-table-footer__info strong {
+  color: rgba(255, 255, 255, 0.55);
+  font-weight: 600;
+}
+
+.dbv-table-footer__pages {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.dbv-page-btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  font-family: inherit;
+}
+
+.dbv-page-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.dbv-page-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.dbv-page-btn--active {
+  background: rgba(59, 130, 246, 0.1);
+  color: #3b82f6;
+}
+
+.dbv-page-ellipsis {
+  padding: 5px;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 12px;
+}
+
+/* ─── Scrollbar ─── */
+.dbv-table-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dbv-table-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dbv-table-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+}
+
+.dbv-table-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.15);
+}

@@ -4,7 +4,7 @@ import { connection } from "./useTelemetry";
 export type ArgusEvent = {
 	title: string;
 	detail: string;
-	kind: "action" | "recovery" | "flag" | "denied";
+	kind: "action" | "recovery" | "flag" | "denied" | "watchdog";
 	at: string;
 };
 export type ConfirmRequest = {
@@ -70,6 +70,36 @@ export function useArgusMetrics() {
 		};
 	}, []);
 	return metrics;
+}
+
+export type RetrainSchedule = {
+	intervalDays: number;
+	lastRetrainAt: string; // ISO
+	nextRetrainAt: string; // ISO
+};
+
+// Retrain schedule (Settings countdown): backend is the source of truth. Fetch on mount, then live
+// updates as the interval changes or a retrain actually runs. setRetrainDays pushes the user's
+// chosen interval to the backend scheduler.
+export function useRetrainSchedule() {
+	const [schedule, setSchedule] = useState<RetrainSchedule | null>(null);
+	useEffect(() => {
+		let stopped = false;
+		const load = () =>
+			fetch("http://localhost:5000/api/argus/retrain-schedule")
+				.then((r) => (r.ok ? r.json() : Promise.reject()))
+				.then((s) => { if (!stopped) setSchedule(s); })
+				.catch(() => { if (!stopped) setTimeout(load, 3000); });
+		load();
+		const on = (s: RetrainSchedule) => setSchedule(s);
+		connection.on("RetrainSchedule", on);
+		return () => { stopped = true; connection.off("RetrainSchedule", on); };
+	}, []);
+
+	const setRetrainDays = (days: number) =>
+		connection.invoke("SetRetrainDays", days).catch(console.error);
+
+	return { schedule, setRetrainDays };
 }
 
 // Isolation-forest scatter: latest per-tick snapshot of all processes plotted on (cpu_z, ram_z).
