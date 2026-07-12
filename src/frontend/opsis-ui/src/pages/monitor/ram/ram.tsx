@@ -5,7 +5,7 @@ import MemoryRing from "../../../components/ram/memoryRing/MemoryRing";
 import RamAreaChart, {
 	type RamSnapshot,
 } from "../../../components/ram/ramAreaChart/RamAreaChart";
-import AllocationMap from "../../../components/ram/allocationMap/AllocationMap";
+import AllocationMap from "../../../components/general/allocationMap/AllocationMap";
 import PageFileCard from "../../../components/ram/pageFileCard/PageFileCard";
 import TopRamConsumers from "../../../components/ram/topRamConsumers/TopRamConsumers";
 import { useTelemetry } from "../../../context/TelemetryContext";
@@ -157,11 +157,17 @@ export default function RAM() {
 				<RamAreaChart data={chartData} totalGb={totalGb || 32} />
 
 				<AllocationMap
-					appsGb={appsGb}
-					cacheGb={cacheGb}
-					kernelGb={kernelGb}
-					freeGb={availableGb}
-					totalGb={totalGb || 1}
+					segments={[
+						{ label: "Apps", value: appsGb, color: "#22c55e" },
+						{ label: "Cache", value: cacheGb, color: "#3b82f6" },
+						{ label: "System", value: kernelGb, color: "#a855f7" },
+						{
+							label: "Free",
+							value: availableGb,
+							color: "rgba(255,255,255,0.15)",
+						},
+					]}
+					format={(v) => `${v.toFixed(1)} GB`}
 				/>
 			</div>
 		</AppLayout>

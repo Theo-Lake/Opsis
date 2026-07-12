@@ -8,14 +8,16 @@ public class StorageService : IStorageService
 {
     private readonly ILogger<StorageService> _logger;
     private readonly IDbContextFactory<OpsisDbContext> _contextFactory;
+    private readonly MonitoringState _state; // read Argus on/off at save time to label each row
     private static readonly Random _random = new();
 
     private const int RandomSampleSize = 15;
 
-    public StorageService(IDbContextFactory<OpsisDbContext> contextFactory, ILogger<StorageService> logger)
+    public StorageService(IDbContextFactory<OpsisDbContext> contextFactory, ILogger<StorageService> logger, MonitoringState state)
     {
         _contextFactory = contextFactory;
         _logger = logger;
+        _state = state;
     }
 
     public async Task SaveCpuReadingAsync(CpuReading reading)
@@ -34,7 +36,8 @@ public class StorageService : IStorageService
                 Voltage = reading.Voltage,
                 PowerDraw = reading.PowerDraw,
                 FanSpeed = reading.FanSpeed,
-                IsThrottling = reading.IsThrottling
+                IsThrottling = reading.IsThrottling,
+                ArgusEnabled = _state.ArgusEnabled
             });
             await context.SaveChangesAsync();
         }
@@ -61,7 +64,8 @@ public class StorageService : IStorageService
                 PageFileTotalGb = reading.PageFileTotalGb,
                 PageFileUsedPercentage = reading.PageFileUsedPercentage,
                 PageFileAvailableGb = reading.PageFileAvailableGb,
-                IsPageFileActive = reading.IsPageFileActive
+                IsPageFileActive = reading.IsPageFileActive,
+                ArgusEnabled = _state.ArgusEnabled
             });
             await context.SaveChangesAsync();
         }
@@ -88,7 +92,8 @@ public class StorageService : IStorageService
                 VRamUsage = reading.VRamUsage,
                 VRamTotal = reading.VRamTotal,
                 VRamUsagePercent = reading.VRamUsagePercent,
-                IsVRamPressure = reading.IsVRamPressure
+                IsVRamPressure = reading.IsVRamPressure,
+                ArgusEnabled = _state.ArgusEnabled
             });
             await context.SaveChangesAsync();
         }
@@ -119,12 +124,14 @@ public class StorageService : IStorageService
                 .Take(RandomSampleSize);
 
             var toStore = extremes.Concat(sample);
+            var argusEnabled = _state.ArgusEnabled;   // one read for the whole batch
 
             foreach (var process in toStore)
             {
                 context.ProcessReadings.Add(new ProcessData
                 {
                     Timestamp = DateTime.UtcNow,
+                    ArgusEnabled = argusEnabled,
                     Pid = process.Pid,
                     Name = process.Name,
                     Path = process.Path,

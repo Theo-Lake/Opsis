@@ -6,7 +6,7 @@ import "./dbTable.css";
 export interface DbColumn {
 	key: string;
 	label: string;
-	format?: "number" | "percent" | "temp" | "bytes" | "status" | "text";
+	format?: "number" | "percent" | "temp" | "bytes" | "status" | "text" | "argus";
 	width?: string;
 }
 
@@ -63,6 +63,12 @@ function formatValue(value: string | number, format?: string): string {
 
 		case "status":
 			return String(value);
+
+		case "argus": {
+			// Stored as a bool/int; show the with/without-Argus label the analytics splits on.
+			const on = value === 1 || value === "1" || value === "true";
+			return on ? "Argus" : "NonArgus";
+		}
 
 		default:
 			return String(value);

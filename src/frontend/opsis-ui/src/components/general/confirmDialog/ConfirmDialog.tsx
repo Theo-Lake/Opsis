@@ -1,11 +1,13 @@
 import { AlertTriangle } from "lucide-react";
+import { type ReactNode } from "react";
 import "./ConfirmDialog.css";
 
 interface ConfirmDialogProps {
 	title: string;
-	message: string;
+	message: ReactNode;
 	confirmLabel: string;
 	tone?: "danger" | "warning";
+	icon?: ReactNode; // overrides the default AlertTriangle (caller styles it)
 	onConfirm: () => void;
 	onCancel: () => void;
 }
@@ -15,6 +17,7 @@ export default function ConfirmDialog({
 	message,
 	confirmLabel,
 	tone,
+	icon,
 	onConfirm,
 	onCancel,
 }: ConfirmDialogProps) {
@@ -22,7 +25,13 @@ export default function ConfirmDialog({
 		<div className="cd-overlay" onClick={onCancel}>
 			<div className={`cd-card${tone ? ` cd-card-${tone}` : ""}`} onClick={(e) => e.stopPropagation()}>
 				<div className="cd-title">
-					{tone && <AlertTriangle size={16} className={`cd-warn-icon cd-warn-icon-${tone}`} />}
+					{icon ??
+						(tone && (
+							<AlertTriangle
+								size={16}
+								className={`cd-warn-icon cd-warn-icon-${tone}`}
+							/>
+						))}
 					{title}
 				</div>
 				<div className="cd-message">{message}</div>

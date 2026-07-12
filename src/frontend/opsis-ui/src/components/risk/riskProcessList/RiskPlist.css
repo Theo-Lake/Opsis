@@ -104,7 +104,8 @@
   color: var(--accent-blue);
 }
 
-.process-name {
+/* risk-prefixed so they don't collide with the general ProcessTable's .process-name/.process-risk. */
+.risk-proc-name {
   font-weight: 600;
   font-size: 14px;
   color: var(--text-primary);
@@ -116,7 +117,7 @@
   margin-top: 2px;
 }
 
-.process-risk {
+.risk-proc-risk {
   text-align: right;
   min-width: 80px;
 }

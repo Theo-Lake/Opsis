@@ -61,13 +61,13 @@ const RiskProcessList: React.FC<RiskProcessListProps> = ({ processes = [] }) => 
 									{proc.icon}
 								</div>
 								<div>
-									<div className="process-name">{proc.name}</div>
+									<div className="risk-proc-name">{proc.name}</div>
 									<div className="process-meta">
 										PID {proc.pid} · {proc.meta}
 									</div>
 								</div>
 							</div>
-							<div className="process-risk">
+							<div className="risk-proc-risk">
 								<div className={`risk-label ${config.labelClass}`}>
 									{config.label}
 								</div>

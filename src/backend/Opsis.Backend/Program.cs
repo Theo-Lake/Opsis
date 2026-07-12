@@ -45,6 +45,7 @@ builder.Services.AddSingleton<GpuService>();
 builder.Services.AddSingleton<ActionConfirmation>();
 builder.Services.AddSingleton<ArgusFeed>();
 builder.Services.AddSingleton<ArgusMetrics>();
+builder.Services.AddSingleton<DbStatsService>();
 builder.Services.AddSingleton<IProcessManager, ProcessManager>();
 
 builder.Services.AddHttpClient<MlEndpoint>();
@@ -74,6 +75,10 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+// Ensure the ArgusEnabled label column exists on the telemetry tables (idempotent) before the
+// collector starts inserting, so every row can be split into with-Argus vs non-Argus for Analytics.
+SchemaEnsurer.EnsureArgusLabel(app.Services.GetRequiredService<IDbContextFactory<OpsisDbContext>>());
+
 app.Urls.Add("http://localhost:5000");
 app.UseCors("TauriOrigin");
 app.MapHub<TelemetryHub>("/telemetry");
@@ -83,9 +88,14 @@ app.MapRamEndpoints();
 app.MapGpuEndpoints();
 app.MapProcessEndpoints();
 app.MapMonitoringEndpoints();
+app.MapAnalyticsEndpoints();
 app.Services.GetRequiredService<ActionConfirmation>().MapEndpoint(app);
 app.Services.GetRequiredService<ArgusFeed>().MapEndpoint(app);
 app.Services.GetRequiredService<ArgusMetrics>().MapEndpoint(app);
 app.Services.GetRequiredService<RetrainScheduler>().MapEndpoint(app);
+
+var dbStats = app.Services.GetRequiredService<DbStatsService>();
+dbStats.MapEndpoint(app);
+dbStats.Warm();   // pre-compute the Database-page stats so the first load is instant
 
 app.Run();

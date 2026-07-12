@@ -13,4 +13,8 @@ public class CpuData
     public float PowerDraw { get; set; }
     public float FanSpeed { get; set; }
     public bool IsThrottling { get; set; }
+
+    // Was Argus enabled when this row was collected? Splits telemetry into with-Argus vs the
+    // "non-Argus" baseline for the Analytics with/without comparison.
+    public bool ArgusEnabled { get; set; }
 }

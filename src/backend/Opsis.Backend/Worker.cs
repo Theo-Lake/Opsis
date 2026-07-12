@@ -160,10 +160,12 @@ public class Worker : BackgroundService
             }
 
             tickTimer.Stop();
-            // Stage breakdown so a slow tick names its culprit (collect+save per stage).
+            // Stage breakdown so a slow tick names its culprit (collect+save per stage). The label
+            // matches what this tick's rows were stamped with (with-Argus vs the non-Argus baseline).
             _logger.LogInformation(
-                "Tick {ms}ms | cpu {cpu} | proc {proc} | ram {ram} | gpu {gpu} | cast {cast}",
-                tickTimer.ElapsedMilliseconds, msCpu, msProc, msRam, msGpu, msCast);
+                "Tick {ms}ms | cpu {cpu} | proc {proc} | ram {ram} | gpu {gpu} | cast {cast} | {argus}",
+                tickTimer.ElapsedMilliseconds, msCpu, msProc, msRam, msGpu, msCast,
+                _monitoringState.ArgusEnabled ? "Argus" : "NonArgus");
 
             try { await Task.Delay(1000, stoppingToken); }
             catch (OperationCanceledException) { break; }

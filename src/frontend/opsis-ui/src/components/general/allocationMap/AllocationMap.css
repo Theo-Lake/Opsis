@@ -66,6 +66,12 @@
 	color: rgba(255, 255, 255, 0.4);
 }
 
+.allocation-detail {
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.35);
+}
+
 .allocation-nodata {
 	font-family: 'Poppins', sans-serif;
 	font-size: 13px;

@@ -11,11 +11,11 @@ interface DistributionChartProps {
 	withoutColor?: string;
 }
 
-// Proof that the *tail* shrinks, not just the mean: overlaid usage distributions for Argus on vs
-// off. TODO(logic): bucket normalized usage samples per period into withBins / withoutBins.
+// Proof that the *tail* shrinks, not just the mean. Bars are % OF EACH SERIES' OWN SAMPLES (not
+// raw counts) so Argus-on and Argus-off are comparable even when one has far more data.
 export default function DistributionChart({
 	title,
-	subtitle = "Usage distribution — Argus on vs off",
+	subtitle = "How often usage sat in each range — Argus on vs off",
 	unit,
 	binLabels = [],
 	withBins = [],
@@ -23,8 +23,16 @@ export default function DistributionChart({
 	withColor = "#3b82f6",
 	withoutColor = "#f87171",
 }: DistributionChartProps) {
-	const hasData = withBins.length > 0 && withoutBins.length > 0;
-	const max = hasData ? Math.max(...withBins, ...withoutBins, 1) : 1;
+	const withTotal = withBins.reduce((a, b) => a + b, 0);
+	const withoutTotal = withoutBins.reduce((a, b) => a + b, 0);
+	const hasData = withTotal > 0 || withoutTotal > 0;
+
+	// Normalize each series to a % of its own total, so the two are comparable.
+	const withPct = withBins.map((b) => (withTotal ? (b / withTotal) * 100 : 0));
+	const withoutPct = withoutBins.map((b) =>
+		withoutTotal ? (b / withoutTotal) * 100 : 0,
+	);
+	const maxPct = Math.max(1, ...withPct, ...withoutPct);
 
 	return (
 		<div className="dist-card">
@@ -52,30 +60,37 @@ export default function DistributionChart({
 			</div>
 
 			{hasData ? (
-				<div className="dist-plot">
-					{binLabels.map((label, i) => (
-						<div className="dist-group" key={label}>
-							<div className="dist-bars">
-								<div
-									className="dist-bar"
-									style={{
-										height: `${((withoutBins[i] ?? 0) / max) * 100}%`,
-										background: withoutColor,
-									}}
-									title={`Off: ${withoutBins[i] ?? 0}`}
-								/>
-								<div
-									className="dist-bar"
-									style={{
-										height: `${((withBins[i] ?? 0) / max) * 100}%`,
-										background: withColor,
-									}}
-									title={`On: ${withBins[i] ?? 0}`}
-								/>
+				<div className="dist-body">
+					<div className="dist-yaxis">
+						<span>{Math.round(maxPct)}%</span>
+						<span>{Math.round(maxPct / 2)}%</span>
+						<span>0%</span>
+					</div>
+					<div className="dist-plot">
+						{binLabels.map((label, i) => (
+							<div className="dist-group" key={label}>
+								<div className="dist-bars">
+									<div
+										className="dist-bar"
+										style={{
+											height: `${(withoutPct[i] / maxPct) * 100}%`,
+											background: withoutColor,
+										}}
+										title={`Off: ${withoutPct[i].toFixed(1)}%`}
+									/>
+									<div
+										className="dist-bar"
+										style={{
+											height: `${(withPct[i] / maxPct) * 100}%`,
+											background: withColor,
+										}}
+										title={`On: ${withPct[i].toFixed(1)}%`}
+									/>
+								</div>
+								<span className="dist-xlabel">{label}</span>
 							</div>
-							<span className="dist-xlabel">{label}</span>
-						</div>
-					))}
+						))}
+					</div>
 				</div>
 			) : (
 				<div className="dist-empty">No data yet</div>

@@ -80,6 +80,148 @@
 	border-color: rgba(251, 191, 36, 0.2);
 }
 
+/* Destructive card: red outline + red skull icon so it clearly reads as dangerous. */
+.settings-card-danger {
+	border-color: rgba(239, 68, 68, 0.4);
+	background: rgba(239, 68, 68, 0.03);
+}
+
+.settings-card-icon.danger-icon {
+	color: #ef4444;
+	background: rgba(239, 68, 68, 0.08);
+	border-color: rgba(239, 68, 68, 0.22);
+}
+
+.settings-danger-note {
+	color: rgba(248, 113, 113, 0.9);
+	font-weight: 500;
+}
+
+.settings-delete-btn {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	flex-shrink: 0;
+	padding: 8px 16px;
+	border-radius: 8px;
+	border: 1px solid rgba(239, 68, 68, 0.5);
+	background: rgba(239, 68, 68, 0.12);
+	color: #ef4444;
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.15s, border-color 0.15s;
+}
+
+.settings-delete-btn:hover {
+	background: rgba(239, 68, 68, 0.22);
+	border-color: rgba(239, 68, 68, 0.7);
+}
+
+/* Optimize card: amber (a compaction, not destruction) - less severe than the red delete. */
+.settings-card-optimize {
+	border-color: rgba(245, 158, 11, 0.35);
+	background: rgba(245, 158, 11, 0.03);
+}
+
+.settings-card-icon.optimize-icon {
+	color: #f59e0b;
+	background: rgba(245, 158, 11, 0.08);
+	border-color: rgba(245, 158, 11, 0.22);
+}
+
+.settings-optimize-note {
+	color: rgba(245, 158, 11, 0.9);
+	font-weight: 500;
+}
+
+.settings-optimize-btn {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	flex-shrink: 0;
+	padding: 8px 16px;
+	border-radius: 8px;
+	border: 1px solid rgba(245, 158, 11, 0.5);
+	background: rgba(245, 158, 11, 0.12);
+	color: #f59e0b;
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.15s, border-color 0.15s;
+}
+
+.settings-optimize-btn:hover {
+	background: rgba(245, 158, 11, 0.22);
+	border-color: rgba(245, 158, 11, 0.7);
+}
+
+.settings-replay-btn {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	flex-shrink: 0;
+	padding: 8px 16px;
+	border-radius: 8px;
+	border: 1px solid rgba(59, 130, 246, 0.4);
+	background: rgba(59, 130, 246, 0.1);
+	color: #7aa9ff;
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.15s, border-color 0.15s;
+}
+
+.settings-replay-btn:hover {
+	background: rgba(59, 130, 246, 0.18);
+	border-color: rgba(59, 130, 246, 0.6);
+}
+
+/* Help Me: a question-mark button that reveals the contact email below. */
+.settings-help-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 34px;
+	height: 34px;
+	flex-shrink: 0;
+	border-radius: 8px;
+	border: 1px solid rgba(59, 130, 246, 0.4);
+	background: rgba(59, 130, 246, 0.1);
+	color: #7aa9ff;
+	cursor: pointer;
+	transition: background 0.15s, border-color 0.15s;
+}
+
+.settings-help-btn:hover {
+	background: rgba(59, 130, 246, 0.18);
+	border-color: rgba(59, 130, 246, 0.6);
+}
+
+.settings-help-email {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	align-self: flex-start;
+	padding: 8px 12px;
+	border-radius: 8px;
+	border: 1px solid rgba(59, 130, 246, 0.25);
+	background: rgba(59, 130, 246, 0.08);
+	color: #7aa9ff;
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	font-weight: 500;
+	text-decoration: none;
+	transition: background 0.15s;
+}
+
+.settings-help-email:hover {
+	background: rgba(59, 130, 246, 0.16);
+}
+
 .settings-card-body {
 	display: flex;
 	flex-direction: column;

@@ -16,6 +16,105 @@
 	color: rgba(255, 255, 255, 0.9);
 }
 
+/* Storage toggle header: title left, "Storing · Argus On/Off" badge + toggle right. */
+.database-page .db-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 14px;
+	flex-wrap: wrap;
+}
+
+/* Storage control - Argus-engine styled: status text + a glowing round button. */
+.database-page .db-storage {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.db-store-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	text-align: right;
+}
+
+.db-store-label {
+	font-family: 'Poppins', sans-serif;
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	color: rgba(255, 255, 255, 0.35);
+}
+
+.db-store-status {
+	font-family: 'Poppins', sans-serif;
+	font-size: 13px;
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.4);
+}
+
+.db-store-btn {
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	color: rgba(255, 255, 255, 0.4);
+	background: rgba(255, 255, 255, 0.04);
+	border: 2px solid rgba(255, 255, 255, 0.15);
+	transition: transform 0.12s, background 0.15s, border-color 0.15s,
+		box-shadow 0.2s;
+}
+
+.db-store-btn:active {
+	transform: scale(0.94);
+}
+
+.db-storage.off .db-store-btn:hover {
+	background: rgba(255, 255, 255, 0.08);
+}
+
+.db-store-btn:disabled {
+	cursor: default;
+}
+
+/* Storing (Argus on OR off) -> blue glow. */
+.db-storage.on .db-store-status {
+	color: #3b82f6;
+}
+
+.db-storage.on .db-store-btn {
+	color: #3b82f6;
+	background: rgba(59, 130, 246, 0.1);
+	border-color: rgba(59, 130, 246, 0.55);
+	box-shadow: 0 0 16px rgba(59, 130, 246, 0.3);
+}
+
+.db-storage.on .db-store-btn:hover {
+	background: rgba(59, 130, 246, 0.2);
+}
+
+/* Argus is off (but still storing) -> just the "Off" word turns red. */
+.db-argus-off {
+	color: #f87171;
+}
+
+/* No signal (backend unreachable) -> red. */
+.db-storage.no-signal .db-store-status {
+	color: #f87171;
+}
+
+.db-storage.no-signal .db-store-btn {
+	color: #f87171;
+	background: rgba(248, 113, 113, 0.1);
+	border-color: rgba(248, 113, 113, 0.55);
+	box-shadow: 0 0 16px rgba(248, 113, 113, 0.3);
+}
+
 /* KPI cards row, equal width. */
 .database-page .stat-row {
 	display: flex;

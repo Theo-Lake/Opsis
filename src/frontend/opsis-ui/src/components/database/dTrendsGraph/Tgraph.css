@@ -90,6 +90,34 @@
   color: rgba(255, 255, 255, 0.25);
 }
 
+/* ─── Plot: Y-axis column + chart ─── */
+.trend-plot {
+  display: flex;
+  gap: 8px;
+}
+
+.trend-yaxis {
+  align-self: flex-start;   /* stay aligned to the chart, not the taller wrap (incl. x-axis) */
+  height: 160px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 4px 0;
+  flex-shrink: 0;
+}
+
+.trend-yaxis__label {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.3);
+  white-space: nowrap;
+  text-align: right;
+}
+
+.trend-chart-wrap {
+  flex: 1;
+  min-width: 0;
+}
+
 /* ─── Chart SVG ─── */
 .trend-chart {
   width: 100%;
@@ -145,6 +173,11 @@
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 16px;
+}
+
+/* Single trend (records chart omitted) - one full-width card. */
+.trend-grid.single {
+  grid-template-columns: 1fr;
 }
 
 @media (max-width: 640px) {

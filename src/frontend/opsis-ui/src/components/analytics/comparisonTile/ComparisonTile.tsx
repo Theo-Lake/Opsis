@@ -1,66 +1,67 @@
 import "./ComparisonTile.css";
 
 interface ComparisonTileProps {
-	metric: string; // e.g. "Avg RAM"
-	onValue?: number; // normalized index with Argus ON (undefined = no data)
-	offValue?: number; // normalized baseline with Argus OFF (usually ~1.0)
-	improvement?: string; // e.g. "-12%"
-	betterLower?: boolean; // lower index is better (default true)
+	metric: string; // e.g. "Avg CPU"
+	unit?: string; // e.g. "%", "°C"
+	on?: number; // actual value with Argus
+	off?: number; // actual value without Argus (the baseline)
+	betterLower?: boolean; // is a lower value better? (default true)
 }
 
-// One with/without metric, per-session normalized (1.0 = Argus-off baseline). No data = "—".
-// TODO(logic): feed onValue/offValue/improvement from the normalized "non-Argus" vs "Argus" store.
+// Plain-language with/without card: real values + a clear "X% lower/higher" verdict.
+// TODO(logic): fed from /api/analytics/comparison (raw on/off averages per metric).
 export default function ComparisonTile({
 	metric,
-	onValue,
-	offValue,
-	improvement,
+	unit = "",
+	on,
+	off,
 	betterLower = true,
 }: ComparisonTileProps) {
-	const hasData = onValue !== undefined && offValue !== undefined;
-	const max = hasData ? Math.max(onValue!, offValue!, 1) : 1;
-	const good = hasData
-		? betterLower
-			? onValue! <= offValue!
-			: onValue! >= offValue!
-		: false;
+	const hasData = on != null && off != null;
+	const canDelta = hasData && off !== 0;
+	const pct = canDelta ? ((on! - off!) / off!) * 100 : 0;
+	const good = betterLower ? pct <= 0 : pct >= 0;
+	const fmt = (v: number) => `${v.toFixed(1)}${unit}`;
 
 	return (
 		<div className="cmp-tile">
 			<span className="cmp-tile__metric">{metric}</span>
 
-			<span
-				className={`cmp-tile__delta${hasData ? (good ? " good" : " bad") : " nodata"}`}
-			>
-				{hasData ? improvement ?? "" : "—"}
-			</span>
+			{hasData ? (
+				<>
+					<div className="cmp-tile__rows">
+						<div className="cmp-tile__row">
+							<span className="cmp-tile__k">
+								<span className="cmp-tile__dot on" /> With Argus
+							</span>
+							<span className="cmp-tile__v">{fmt(on!)}</span>
+						</div>
+						<div className="cmp-tile__row">
+							<span className="cmp-tile__k">
+								<span className="cmp-tile__dot off" /> Without
+							</span>
+							<span className="cmp-tile__v muted">{fmt(off!)}</span>
+						</div>
+					</div>
 
-			<div className="cmp-tile__bars">
-				<div className="cmp-tile__row">
-					<span className="cmp-tile__tag on">Argus On</span>
-					<div className="cmp-tile__track">
-						<div
-							className="cmp-tile__fill on"
-							style={{ width: hasData ? `${(onValue! / max) * 100}%` : "0%" }}
-						/>
-					</div>
-					<span className="cmp-tile__val">
-						{hasData ? onValue!.toFixed(2) : "—"}
+					{canDelta && (
+						<span
+							className={`cmp-tile__delta ${good ? "good" : "bad"}`}
+						>
+							{pct < 0 ? "▼" : pct > 0 ? "▲" : ""}{" "}
+							{Math.abs(pct).toFixed(0)}%{" "}
+							{pct === 0 ? "same" : pct < 0 ? "lower" : "higher"}
+						</span>
+					)}
+				</>
+			) : (
+				<div className="cmp-tile__nodata">
+					<span className="cmp-tile__novalue">—</span>
+					<span className="cmp-tile__hint">
+						Run Argus off to compare
 					</span>
 				</div>
-				<div className="cmp-tile__row">
-					<span className="cmp-tile__tag off">Off</span>
-					<div className="cmp-tile__track">
-						<div
-							className="cmp-tile__fill off"
-							style={{ width: hasData ? `${(offValue! / max) * 100}%` : "0%" }}
-						/>
-					</div>
-					<span className="cmp-tile__val">
-						{hasData ? offValue!.toFixed(2) : "—"}
-					</span>
-				</div>
-			</div>
+			)}
 		</div>
 	);
 }

@@ -14,4 +14,7 @@ public class GpuData
     public float VRamTotal { get; set; }
     public float VRamUsagePercent { get; set; }
     public bool IsVRamPressure { get; set; }
+
+    // With-Argus vs "non-Argus" baseline label (see CpuData.ArgusEnabled).
+    public bool ArgusEnabled { get; set; }
 }

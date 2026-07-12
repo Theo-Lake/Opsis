@@ -16,4 +16,7 @@ public class ProcessData
     public bool IsSigned { get; set; }
     public float RiskScore { get; set; }
     public bool IsSuspicious { get; set; }
+
+    // With-Argus vs "non-Argus" baseline label (see CpuData.ArgusEnabled).
+    public bool ArgusEnabled { get; set; }
 }

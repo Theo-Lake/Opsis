@@ -18,7 +18,7 @@ export interface TrendConfig {
 }
 
 export interface DataTrendsProps {
-	recordsTrend: TrendConfig;
+	recordsTrend?: TrendConfig; // optional - omit to show storage only (single, full-width)
 	storageTrend: TrendConfig;
 }
 
@@ -75,6 +75,18 @@ function buildLinePath(points: NormalizedPoint[]): string {
 	return d;
 }
 
+// Compact Y-axis label - "3.4M" / "445 K", plus short units (MB/GB); long units like "records"
+// are left off since the card title already says what's plotted.
+function fmtAxis(v: number, unit: string): string {
+	const n =
+		Math.abs(v) >= 1_000_000
+			? (v / 1_000_000).toFixed(1) + "M"
+			: Math.abs(v) >= 1_000
+				? (v / 1_000).toFixed(1) + "K"
+				: Math.round(v).toString();
+	return unit.length <= 3 ? `${n} ${unit}` : n;
+}
+
 // ─── Single Trend Chart ──────────────────────────────────────────
 
 interface SingleTrendChartProps {
@@ -108,7 +120,12 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 		() => points.reduce((a, b) => (a.value > b.value ? a : b), points[0]),
 		[points],
 	);
-	const endPoint = points[points.length - 1];
+
+	// Min/max of the visible values - drives the Y-axis labels.
+	const [minV, maxV] = useMemo(() => {
+		const vals = slicedData.map((d) => d.value);
+		return vals.length ? [Math.min(...vals), Math.max(...vals)] : [0, 0];
+	}, [slicedData]);
 
 	const gradientId = `grad-${title.replace(/\s+/g, "-").toLowerCase()}`;
 
@@ -140,98 +157,85 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 			{!hasData ? (
 				<div className="trend-empty">No data yet</div>
 			) : (
-			<>
-			<svg className="trend-chart" viewBox="0 0 500 140">
-				<defs>
-					<linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-						<stop offset="0%" stopColor={glowColor} />
-						<stop offset="100%" stopColor="rgba(0,0,0,0)" />
-					</linearGradient>
-				</defs>
+			<div className="trend-plot">
+				{/* Y-axis: max at top, min at bottom. */}
+				<div className="trend-yaxis">
+					<span className="trend-yaxis__label">{fmtAxis(maxV, unit)}</span>
+					<span className="trend-yaxis__label">
+						{fmtAxis((maxV + minV) / 2, unit)}
+					</span>
+					<span className="trend-yaxis__label">{fmtAxis(minV, unit)}</span>
+				</div>
 
-				{/* Grid lines */}
-				{[35, 70, 105].map((y) => (
-					<line
-						key={y}
-						x1={0}
-						y1={y}
-						x2={500}
-						y2={y}
-						className="trend-chart__grid-line"
-					/>
-				))}
+				<div className="trend-chart-wrap">
+					<svg className="trend-chart" viewBox="0 0 500 140">
+						<defs>
+							<linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+								<stop offset="0%" stopColor={glowColor} />
+								<stop offset="100%" stopColor="rgba(0,0,0,0)" />
+							</linearGradient>
+						</defs>
 
-				{/* Area fill */}
-				<path
-					d={areaPath}
-					fill={`url(#${gradientId})`}
-					className="trend-chart__area"
-				/>
+						{/* Grid lines */}
+						{[35, 70, 105].map((y) => (
+							<line
+								key={y}
+								x1={0}
+								y1={y}
+								x2={500}
+								y2={y}
+								className="trend-chart__grid-line"
+							/>
+						))}
 
-				{/* Trend line */}
-				<path
-					d={linePath}
-					stroke={color}
-					className="trend-chart__line"
-				/>
-
-				{/* Data points */}
-				{points.map((p, i) => {
-					const isKey =
-						i === 0 ||
-						i === points.length - 1 ||
-						p.value === maxPoint.value;
-					return (
-						<circle
-							key={i}
-							cx={p.x}
-							cy={p.y}
-							r={isKey ? 5 : 3}
-							fill={color}
-							className={`trend-chart__point ${isKey ? "trend-chart__point--key" : ""}`}
+						{/* Area fill */}
+						<path
+							d={areaPath}
+							fill={`url(#${gradientId})`}
+							className="trend-chart__area"
 						/>
-					);
-				})}
 
-				{/* Annotations */}
-				{maxPoint && (
-					<text
-						x={maxPoint.x}
-						y={maxPoint.y - 10}
-						fill={color}
-						textAnchor="middle"
-						className="trend-chart__label"
-					>
-						{maxPoint.label || `${maxPoint.value} ${unit}`}
-					</text>
-				)}
-				{endPoint && (
-					<text
-						x={endPoint.x}
-						y={endPoint.y - 10}
-						fill={color}
-						textAnchor="end"
-						className="trend-chart__label"
-					>
-						{endPoint.label || `${endPoint.value} ${unit}`}
-					</text>
-				)}
-			</svg>
+						{/* Trend line */}
+						<path
+							d={linePath}
+							stroke={color}
+							className="trend-chart__line"
+						/>
 
-			<div className="trend-axis">
-				{slicedData
-					.filter(
-						(_, i) =>
-							i % Math.ceil(slicedData.length / 4) === 0 ||
-							i === slicedData.length - 1,
-					)
-					.map((d, i) => (
-						<span key={i} className="trend-axis__label">
-							{d.date}
-						</span>
-					))}
+						{/* Data points */}
+						{points.map((p, i) => {
+							const isKey =
+								i === 0 ||
+								i === points.length - 1 ||
+								p.value === maxPoint.value;
+							return (
+								<circle
+									key={i}
+									cx={p.x}
+									cy={p.y}
+									r={isKey ? 5 : 3}
+									fill={color}
+									className={`trend-chart__point ${isKey ? "trend-chart__point--key" : ""}`}
+								/>
+							);
+						})}
+					</svg>
+
+					<div className="trend-axis">
+						{slicedData
+							.filter(
+								(_, i) =>
+									i % Math.ceil(slicedData.length / 4) === 0 ||
+									i === slicedData.length - 1,
+							)
+							.map((d, i) => (
+								<span key={i} className="trend-axis__label">
+									{d.date}
+								</span>
+							))}
+					</div>
+				</div>
 			</div>
-			</>
 			)}
 		</div>
 	);
@@ -244,12 +248,14 @@ const Tgraph: React.FC<DataTrendsProps> = ({ recordsTrend, storageTrend }) => {
 	const [storageRange, setStorageRange] = useState<"1W" | "2W" | "4W">("4W");
 
 	return (
-		<div className="trend-grid">
-			<SingleTrendChart
-				config={recordsTrend}
-				timeRange={recordsRange}
-				onTimeChange={setRecordsRange}
-			/>
+		<div className={`trend-grid${recordsTrend ? "" : " single"}`}>
+			{recordsTrend && (
+				<SingleTrendChart
+					config={recordsTrend}
+					timeRange={recordsRange}
+					onTimeChange={setRecordsRange}
+				/>
+			)}
 			<SingleTrendChart
 				config={storageTrend}
 				timeRange={storageRange}

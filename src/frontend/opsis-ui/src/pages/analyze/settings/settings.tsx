@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
 	Database,
-	Clock,
 	Bell,
 	BrainCog,
 	Minimize2,
@@ -13,11 +12,20 @@ import {
 	Mail,
 	Crown,
 	LogIn,
+	Skull,
+	Trash2,
+	Archive,
+	Sparkles,
+	Languages,
+	GraduationCap,
+	RotateCcw,
+	HelpCircle,
 } from "lucide-react";
 import AppLayout from "../../../components/layout/appLayout/AppLayout";
 import Toggle from "../../../components/general/toggle/Toggle";
 import SettingCard from "../../../components/general/settingCard/SettingCard";
 import Select from "../../../components/general/select/Select";
+import ConfirmDialog from "../../../components/general/confirmDialog/ConfirmDialog";
 import { useArgusSettings, useRetrainSchedule } from "../../../hooks/useArgus";
 import "./settings.css";
 
@@ -45,7 +53,10 @@ export default function Settings() {
 
 	const [startup, setStartup] = useState(true);
 	const [retention, setRetention] = useState("30");
-	const [polling, setPolling] = useState("1s");
+	const [showDelete, setShowDelete] = useState(false);
+	const [showOptimize, setShowOptimize] = useState(false);
+	const [showEmail, setShowEmail] = useState(false);
+	const [language, setLanguage] = useState("en");
 	const [retrainDays, setRetrainDays] = useState(4);
 	const [nowTs, setNowTs] = useState(Date.now());
 	// Retrain schedule owned by the backend scheduler (interval + last/next retrain).
@@ -68,7 +79,7 @@ export default function Settings() {
 			const s = JSON.parse(raw);
 			if (s.startup !== undefined) setStartup(s.startup);
 			if (s.retention !== undefined) setRetention(s.retention);
-			if (s.polling !== undefined) setPolling(s.polling);
+			if (s.language !== undefined) setLanguage(s.language);
 			if (s.retrainDays !== undefined) setRetrainDays(s.retrainDays);
 			if (s.riskAlerts !== undefined) setRiskAlerts(s.riskAlerts);
 			if (s.argusNotifs !== undefined) setArgusNotifs(s.argusNotifs);
@@ -121,9 +132,28 @@ export default function Settings() {
 		setRetention(v);
 		persist({ retention: v });
 	};
-	const setPoll = (v: string) => {
-		setPolling(v);
-		persist({ polling: v });
+	const handleDeleteDb = () => {
+		setShowDelete(false);
+		// TODO(logic): wipe the telemetry DB on the backend (and optionally reset the Argus model).
+		//   e.g. fetch("http://localhost:5000/api/db/reset", { method: "POST" }).catch(() => {});
+	};
+
+	const handleOptimizeDb = () => {
+		setShowOptimize(false);
+		// TODO(logic): trigger backend DB optimization - roll up old raw telemetry into daily
+		//   summaries + VACUUM, keeping the important rows. e.g. POST /api/db/optimize.
+	};
+
+	const setLang = (v: string) => {
+		setLanguage(v);
+		persist({ language: v });
+		// TODO(logic): switch the app locale (i18n) - nothing consumes `language` yet.
+	};
+
+	const handleReplayTutorial = () => {
+		// TODO(logic): restart the onboarding tour (no tutorial system yet). Likely clear the
+		//   "seen" flag and route to Overview, e.g.
+		//   localStorage.removeItem("opsis-tutorial-done"); navigate("/overview");
 	};
 	const setRisk = (v: boolean) => {
 		setRiskAlerts(v);
@@ -295,27 +325,66 @@ export default function Settings() {
 									{ value: "30", label: "30 days" },
 									{ value: "90", label: "90 days" },
 									{ value: "365", label: "1 year" },
+									{ value: "inf", label: "Infinite" },
 								]}
 							/>
 						}
 					/>
 
 					<SettingCard
-						icon={<Clock size={16} strokeWidth={1.8} />}
-						title="Polling interval"
-						description="How frequently the engine reads system metrics"
+						className="settings-card-optimize"
+						iconClassName="optimize-icon"
+						icon={<Archive size={16} strokeWidth={1.8} />}
+						title="Optimize database size"
+						description={
+							<>
+								Compacts the database by rolling up old,
+								detailed telemetry into daily summaries —
+								keeping the{" "}
+								<span className="settings-optimize-note">
+									important rows (most-used apps, trends,
+									Argus's history)
+								</span>{" "}
+								while reclaiming disk space. Recent detail is
+								untouched.
+							</>
+						}
 						control={
-							<div className="settings-btn-group">
-								{["500ms", "1s", "2s"].map((v) => (
-									<button
-										key={v}
-										className={`settings-btn-option${polling === v ? " active" : ""}`}
-										onClick={() => setPoll(v)}
-									>
-										{v}
-									</button>
-								))}
-							</div>
+							<button
+								className="settings-optimize-btn"
+								onClick={() => setShowOptimize(true)}
+							>
+								<Sparkles size={14} strokeWidth={1.8} />
+								Optimize
+							</button>
+						}
+					/>
+
+					<SettingCard
+						className="settings-card-danger"
+						iconClassName="danger-icon"
+						icon={<Skull size={16} strokeWidth={1.8} />}
+						title="Reset database"
+						description={
+							<>
+								Permanently erases all stored telemetry.{" "}
+								<span className="settings-danger-note">
+									This also wipes Argus's training data and
+									baseline — the model will cold-start and
+									re-learn from scratch.
+								</span>{" "}
+								Your settings and modes are kept. This cannot be
+								undone.
+							</>
+						}
+						control={
+							<button
+								className="settings-delete-btn"
+								onClick={() => setShowDelete(true)}
+							>
+								<Trash2 size={14} strokeWidth={1.8} />
+								Delete
+							</button>
 						}
 					/>
 				</section>
@@ -453,6 +522,74 @@ export default function Settings() {
 				</section>
 
 				<section className="settings-section">
+					<span className="settings-section-label">SUPPORT</span>
+
+					<SettingCard
+						icon={<HelpCircle size={16} strokeWidth={1.8} />}
+						title="Help Me"
+						description="Report issues and share feedback here."
+						control={
+							<button
+								className="settings-help-btn"
+								onClick={() => setShowEmail((s) => !s)}
+								aria-label="Show contact email"
+							>
+								<HelpCircle size={18} strokeWidth={2} />
+							</button>
+						}
+						footer={
+							showEmail ? (
+								<a
+									className="settings-help-email"
+									href="mailto:theolake2422@gmail.com"
+								>
+									<Mail size={14} strokeWidth={1.8} />
+									theolake2422@gmail.com
+								</a>
+							) : undefined
+						}
+					/>
+
+					<SettingCard
+						icon={<GraduationCap size={16} strokeWidth={1.8} />}
+						title="Replay tutorial"
+						description="Walk through the Opsis onboarding tour again"
+						control={
+							<button
+								className="settings-replay-btn"
+								onClick={handleReplayTutorial}
+							>
+								<RotateCcw size={14} strokeWidth={1.8} />
+								Replay Tutorial
+							</button>
+						}
+					/>
+				</section>
+
+				<section className="settings-section">
+					<span className="settings-section-label">LANGUAGE</span>
+
+					<SettingCard
+						icon={<Languages size={16} strokeWidth={1.8} />}
+						title="Language"
+						description="Display language for the Opsis interface"
+						control={
+							<Select
+								value={language}
+								onChange={setLang}
+								options={[
+									{ value: "en", label: "English" },
+									{
+										value: "pt-BR",
+										label: "Português (Brasil)",
+									},
+								]}
+							/>
+						}
+					/>
+				</section>
+
+				<section className="settings-section">
 					<span className="settings-section-label">
 						ACCOUNT & LICENSE
 					</span>
@@ -489,6 +626,66 @@ export default function Settings() {
 					/>
 				</section>
 			</div>
+
+			{showDelete && (
+				<ConfirmDialog
+					tone="danger"
+					icon={
+						<Skull
+							size={16}
+							className="cd-warn-icon cd-warn-icon-danger"
+						/>
+					}
+					title="Delete the database?"
+					message={
+						<>
+							This permanently erases{" "}
+							<strong>all stored telemetry</strong>. It also wipes{" "}
+							<strong>Argus's training data and baseline</strong>{" "}
+							— the model will cold-start and have to re-learn
+							your system from scratch, and the with/without
+							efficiency history resets. Your settings and modes
+							are kept. <strong>This cannot be undone.</strong>
+						</>
+					}
+					confirmLabel="Delete everything"
+					onConfirm={handleDeleteDb}
+					onCancel={() => setShowDelete(false)}
+				/>
+			)}
+
+			{showOptimize && (
+				<ConfirmDialog
+					tone="warning"
+					title="Optimize database size?"
+					message={
+						<>
+							This rolls up old, detailed{" "}
+							<strong>per-tick</strong> telemetry into{" "}
+							<strong>daily summaries</strong> (averages, peaks,
+							per-app totals) and reclaims the freed space. Recent
+							detail is untouched.
+							<br />
+							<br />
+							<strong style={{ color: "#f59e0b" }}>
+								It does slightly hinder Argus and Opsis
+							</strong>{" "}
+							— there's less granular history to learn from and to
+							chart — but only a little: the rollups keep the
+							patterns that actually matter (per-app baselines,
+							trends and Argus's history), and Argus mainly trains
+							on recent detailed data, which this leaves alone.{" "}
+							<strong>
+								The summarized per-tick detail can't be
+								restored.
+							</strong>
+						</>
+					}
+					confirmLabel="Optimize"
+					onConfirm={handleOptimizeDb}
+					onCancel={() => setShowOptimize(false)}
+				/>
+			)}
 		</AppLayout>
 	);
 }

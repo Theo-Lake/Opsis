@@ -54,7 +54,25 @@
 	border-radius: 2px;
 }
 
+.dist-body {
+	display: flex;
+	gap: 8px;
+}
+
+.dist-yaxis {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	height: 150px;
+	flex-shrink: 0;
+	font-size: 10px;
+	color: rgba(255, 255, 255, 0.3);
+	text-align: right;
+}
+
 .dist-plot {
+	flex: 1;
+	min-width: 0;
 	display: flex;
 	align-items: flex-end;
 	gap: 8px;
