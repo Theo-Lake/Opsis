@@ -114,12 +114,19 @@ export default function ArgusToastHost() {
 
 			// Watchdog: a process has stayed suspended past the user's threshold. Own setting,
 			// shows regardless of Safe Mode (it's a reminder, not an Argus action to approve).
-			// TODO(backend): nothing emits "watchdog" yet - PolicyEngine must track suspend
-			// duration and push a kind:"watchdog" feed event once it exceeds watchdogMins.
 			if (e.kind === "watchdog") {
 				if (!settingOn("watchdogOn")) return;
 				const id = `watchdog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-				push({ kind: "watchdog", id, title: e.title, detail: e.detail });
+				push({
+					kind: "watchdog",
+					id,
+					title: i18n.t("watchdogNotificationTitle", {
+						name: e.processName ?? e.title,
+					}),
+					detail: i18n.t("watchdogNotificationDetail", {
+						count: e.durationMinutes ?? 0,
+					}),
+				});
 				setTimeout(() => startLeave(id), WATCHDOG_MS);
 				return;
 			}

@@ -6,6 +6,8 @@ export type ArgusEvent = {
 	detail: string;
 	kind: "action" | "recovery" | "flag" | "denied" | "watchdog";
 	at: string;
+	processName?: string;
+	durationMinutes?: number;
 };
 export type ConfirmRequest = {
 	actionId: string;
@@ -45,7 +47,20 @@ export type ArgusMetrics = {
 	actionsToday: number;
 	ramReclaimedMb: number;
 	spikesCaught: number;
-	accuracy: number;
+};
+
+export type ModelMetrics = {
+	balancedAccuracy: number;
+	recall: number;
+	falseAlarmRate: number;
+	precisionAtOnePercentPrevalence: number;
+	predictiveRate: number;
+	gradualLeakPredictiveRate: number;
+	normalSamples: number;
+	anomalySamples: number;
+	evaluatedAtUtc: string;
+	modelArtifactSha256: string;
+	basis: string;
 };
 
 // Argus stat-card counters: current snapshot on mount, then live pushes as interventions land.
@@ -69,6 +84,43 @@ export function useArgusMetrics() {
 			connection.off("ArgusMetrics", onMetrics);
 		};
 	}, []);
+	return metrics;
+}
+
+// Validation metrics belong to a trained model and remain fixed until the next retrain. HTTP gives
+// late-opening pages the current snapshot; SignalR updates pages that are already open.
+export function useModelMetrics() {
+	const [metrics, setMetrics] = useState<ModelMetrics | null | undefined>();
+
+	useEffect(() => {
+		let stopped = false;
+		let retry: ReturnType<typeof setTimeout> | undefined;
+
+		const load = () =>
+			fetch("http://localhost:5000/api/argus/model-metrics")
+				.then(async (response) => {
+					if (response.status === 204) return null;
+					if (!response.ok) throw new Error(`Model metrics request failed: ${response.status}`);
+					return response.json() as Promise<ModelMetrics>;
+				})
+				.then((snapshot) => {
+					if (!stopped) setMetrics(snapshot);
+				})
+				.catch(() => {
+					if (!stopped) retry = setTimeout(load, 3000);
+				});
+
+		const onMetrics = (snapshot: ModelMetrics) => setMetrics(snapshot);
+		load();
+		connection.on("ModelMetrics", onMetrics);
+
+		return () => {
+			stopped = true;
+			if (retry) clearTimeout(retry);
+			connection.off("ModelMetrics", onMetrics);
+		};
+	}, []);
+
 	return metrics;
 }
 

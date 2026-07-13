@@ -15,3 +15,11 @@ const startConnection = async () => {
 };
 
 startConnection();
+
+// Settings can mount before the initial SignalR connection succeeds. Await this instead of losing
+// an invoke during backend startup; callers can coalesce stale values before sending.
+export async function waitForTelemetryConnection(): Promise<void> {
+	while (connection.state !== signalR.HubConnectionState.Connected) {
+		await new Promise((resolve) => setTimeout(resolve, 250));
+	}
+}

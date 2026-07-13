@@ -77,6 +77,12 @@ public class TelemetryHub : Hub
         return Task.CompletedTask;
     }
 
+    public Task SetWatchdog(bool enabled, int minutes)
+    {
+        _state.SetWatchdog(enabled, minutes);
+        return Task.CompletedTask;
+    }
+
     // Priorities page: the ordered list of apps the user wants protected + boosted. Sent as
     // process names (not PIDs) so it survives PID churn - see MonitoringState. The PolicyEngine
     // reads this fresh each Argus tick, so the change takes effect on the next pass.

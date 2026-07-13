@@ -29,6 +29,7 @@ import ConfirmDialog from "../../../components/general/confirmDialog/ConfirmDial
 import { useArgusSettings, useRetrainSchedule } from "../../../hooks/useArgus";
 import { useDatabaseMaintenance } from "../../../hooks/useDatabase";
 import { useTranslation } from "react-i18next";
+import { connection, waitForTelemetryConnection } from "../../../hooks/useTelemetry";
 import "./settings.css";
 
 const SETTINGS_KEY = "opsis-settings";
@@ -75,19 +76,21 @@ export default function Settings() {
 	const adoptedInterval = useRef(false); // adopt the persisted interval once, on first load
 	const [riskAlerts, setRiskAlerts] = useState(true);
 	const [argusNotifs, setArgusNotifs] = useState(true); //TODO add set argus notifications
-	// UI-only for now - the backend doesn't consume these two yet (see TODO).
+	// Kill permission remains UI-only. Watchdog settings are synchronized with the backend below.
 	const [allowKill, setAllowKill] = useState(false);
 	const [watchdogOn, setWatchdogOn] = useState(true);
 	const [watchdogMins, setWatchdogMins] = useState(10);
+	const watchdogRevision = useRef(0);
 	const [minimiseToTray, setMinimiseToTray] = useState(false);
 
 	// Load persisted settings on mount. Read-only — this effect never writes,
 	// so it can't clobber saved values the way a state-watching save effect would.
 	useEffect(() => {
+		let loadedWatchdogOn = true;
+		let loadedWatchdogMins = 10;
 		try {
 			const raw = localStorage.getItem(SETTINGS_KEY);
-			if (!raw) return;
-			const s = JSON.parse(raw);
+			const s = raw ? JSON.parse(raw) : {};
 			if (s.startup !== undefined) setStartup(s.startup);
 			if (s.argusStartup !== undefined) setArgusStartup(s.argusStartup);
 			if (s.language !== undefined) setLanguage(s.language);
@@ -95,12 +98,25 @@ export default function Settings() {
 			if (s.riskAlerts !== undefined) setRiskAlerts(s.riskAlerts);
 			if (s.argusNotifs !== undefined) setArgusNotifs(s.argusNotifs);
 			if (s.allowKill !== undefined) setAllowKill(s.allowKill);
-			if (s.watchdogOn !== undefined) setWatchdogOn(s.watchdogOn);
-			if (s.watchdogMins !== undefined) setWatchdogMins(s.watchdogMins);
+			if (s.watchdogOn !== undefined) loadedWatchdogOn = Boolean(s.watchdogOn);
+			if (s.watchdogMins !== undefined)
+				loadedWatchdogMins = Math.min(60, Math.max(1, Math.round(s.watchdogMins) || 1));
+			setWatchdogOn(loadedWatchdogOn);
+			setWatchdogMins(loadedWatchdogMins);
 			if (s.minimiseToTray !== undefined)
 				setMinimiseToTray(s.minimiseToTray);
 		} catch {}
+		pushWatchdog(loadedWatchdogOn, loadedWatchdogMins);
 	}, []);
+
+	const pushWatchdog = (enabled: boolean, minutes: number) => {
+		const revision = ++watchdogRevision.current;
+		void waitForTelemetryConnection().then(() => {
+			// If the user changed a control while SignalR was connecting, send only the newest pair.
+			if (revision !== watchdogRevision.current) return;
+			return connection.invoke("SetWatchdog", enabled, minutes);
+		}).catch(console.error);
+	};
 
 	// Merge one field into the saved blob. Only ever called from user actions,
 	// so it can never run with stale default values on mount.
@@ -194,11 +210,13 @@ export default function Settings() {
 	const setWatchdog = (v: boolean) => {
 		setWatchdogOn(v);
 		persist({ watchdogOn: v });
+		pushWatchdog(v, watchdogMins);
 	};
 	const setWatchdogM = (v: number) => {
 		const mins = Math.min(60, Math.max(1, Math.round(v) || 1));
 		setWatchdogMins(mins);
 		persist({ watchdogMins: mins });
+		pushWatchdog(watchdogOn, mins);
 	};
 
 	const handleMinimiseToTray = (enabled: boolean) => {

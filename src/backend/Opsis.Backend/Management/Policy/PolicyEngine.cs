@@ -48,6 +48,15 @@ public class PolicyEngine : IPolicyEngine
         double ExpectedCpu, DateTime LastSampleAt, double CpuSecondsSaved);
     private readonly ConcurrentDictionary<int, CpuIntervention> _cpuInterventions = new();
 
+    private sealed record SuspensionWatch(
+        string ProcessName,
+        string ProcessPath,
+        DateTime RequestedAt,
+        DateTime? SuspendedAt,
+        bool Notified);
+    private readonly ConcurrentDictionary<int, SuspensionWatch> _suspensionWatches = new();
+    private static readonly TimeSpan SuspensionConfirmationTimeout = TimeSpan.FromSeconds(15);
+
     // PIDs we've boosted for user-ranked apps -> the class we applied. Tracked so we can restore
     // the original priority when the app is un-ranked, exits, or Argus is turned off, and re-tier
     // it when the user reorders the ranks.
@@ -75,6 +84,7 @@ public class PolicyEngine : IPolicyEngine
         // Build lookups for this tick from the last collector snapshot: risk (one Analyze() per
         // process) and current RAM footprint (for the RAM-reclaimed metric on suspend).
         var snapshot = _processCache.Get();
+        ReconcileSuspensionWatches(snapshot);
         var riskById = snapshot.Select(_processAnalyzer.Analyze).ToDictionary(r => r.Pid);
         var ramById  = snapshot.ToDictionary(p => p.Pid, p => (double)p.RamUsage);
         var cpuById  = snapshot.ToDictionary(p => p.Pid, p => (double)p.CpuUsage);
@@ -114,7 +124,10 @@ public class PolicyEngine : IPolicyEngine
                 // Hand-off from the ladder: if Argus had it suspended, wake it - a protected app
                 // must never stay frozen. Then drop the ladder state; it's boost-managed now.
                 if (_state.TryRemove(d.Pid, out var prev) && prev.level == Level.Suspended)
+                {
                     _processManager.resumeProcessById(d.Pid);
+                    _suspensionWatches.TryRemove(d.Pid, out _);
+                }
                 EnsureBoosted(d.Pid, d.Name, rank);
                 continue;
             }
@@ -200,6 +213,7 @@ public class PolicyEngine : IPolicyEngine
         foreach (var pid in _state.Keys.Where(p => !live.Contains(p)).ToList())
         {
             _state.TryRemove(pid, out _);          // forget exited processes
+            _suspensionWatches.TryRemove(pid, out _);
             FlushCpuSavings(pid);
         }
 
@@ -296,6 +310,7 @@ public class PolicyEngine : IPolicyEngine
             Undemote(pid);
         foreach (var pid in _cpuInterventions.Keys.ToList())
             FlushCpuSavings(pid);
+        _suspensionWatches.Clear();
         _focusWasOn = false;
 
         if (held.Count > 0)
@@ -392,6 +407,16 @@ public class PolicyEngine : IPolicyEngine
             await _actionHistory.RecordAsync(processName, actionType, predicted, ramFreedMb);
             _cpuInterventions.TryAdd(pid,
                 new CpuIntervention(processName, actionType, expectedCpu, DateTime.UtcNow, 0));
+            if (attempted == Level.Suspended)
+            {
+                var process = _processCache.Get().FirstOrDefault(p => p.Pid == pid);
+                _suspensionWatches[pid] = new SuspensionWatch(
+                    processName,
+                    process?.Path ?? string.Empty,
+                    DateTime.UtcNow,
+                    null,
+                    false);
+            }
             return;
         }
 
@@ -408,6 +433,7 @@ public class PolicyEngine : IPolicyEngine
         if (!await action) return;
         _metrics.RecordAction(predicted, 0, true);
         await _actionHistory.RecordAsync(processName, actionType, predicted);
+        _suspensionWatches.TryRemove(pid, out _);
         FlushCpuSavings(pid);
     }
 
@@ -415,6 +441,8 @@ public class PolicyEngine : IPolicyEngine
     {
         if (await action)
         {
+            if (revertTo == Level.Suspended)
+                _suspensionWatches.TryRemove(pid, out _);
             if (attempted == Level.None) FlushCpuSavings(pid);
             return;
         }
@@ -447,5 +475,65 @@ public class PolicyEngine : IPolicyEngine
         if (!_cpuInterventions.TryRemove(pid, out var intervention)) return;
         _ = _actionHistory.AddCpuSavingsAsync(intervention.ProcessName,
             intervention.ActionType, intervention.CpuSecondsSaved);
+    }
+
+    // A successful confirmation/action task is not enough to prove NtSuspendProcess worked because
+    // the native wrapper logs and absorbs OS failures. Start the watchdog clock only after the
+    // collector confirms every process thread is suspended. Remove watches on resume, exit,
+    // identity mismatch (PID reuse), or a request that never becomes suspended.
+    private void ReconcileSuspensionWatches(IReadOnlyList<ProcessReading> snapshot)
+    {
+        if (_suspensionWatches.IsEmpty) return;
+
+        var now = DateTime.UtcNow;
+        var byPid = snapshot.ToDictionary(process => process.Pid);
+        foreach (var (pid, watch) in _suspensionWatches)
+        {
+            if (!byPid.TryGetValue(pid, out var process) ||
+                !string.Equals(process.Name, watch.ProcessName, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(watch.ProcessPath) &&
+                 !string.Equals(process.Path, watch.ProcessPath, StringComparison.OrdinalIgnoreCase)))
+            {
+                _suspensionWatches.TryRemove(pid, out _);
+                continue;
+            }
+
+            if (process.IsSuspended)
+            {
+                if (watch.SuspendedAt is null)
+                {
+                    _suspensionWatches.TryUpdate(pid, watch with { SuspendedAt = now }, watch);
+                    continue;
+                }
+
+                var durationMinutes = _monitoring.WatchdogMinutes;
+                if (_monitoring.WatchdogEnabled &&
+                    !watch.Notified &&
+                    now - watch.SuspendedAt.Value >= TimeSpan.FromMinutes(durationMinutes))
+                {
+                    // Claim notification atomically before broadcasting. Even if Evaluate calls
+                    // overlap, only the tick that wins this update can emit the reminder.
+                    var notified = watch with { Notified = true };
+                    if (_suspensionWatches.TryUpdate(pid, notified, watch))
+                    {
+                        _feed.Push(
+                            $"{watch.ProcessName} is still suspended",
+                            $"Argus has kept it paused for {durationMinutes} minutes",
+                            "watchdog",
+                            watch.ProcessName,
+                            durationMinutes);
+                        _logger.LogInformation(
+                            "Argus watchdog notified for {Pid} ({Name}) after {Minutes} minute(s)",
+                            pid,
+                            watch.ProcessName,
+                            durationMinutes);
+                    }
+                }
+                continue;
+            }
+
+            if (watch.SuspendedAt is not null || now - watch.RequestedAt >= SuspensionConfirmationTimeout)
+                _suspensionWatches.TryRemove(pid, out _);
+        }
     }
 }

@@ -8,6 +8,8 @@ actions here.
     pip install fastapi uvicorn
     uvicorn scorer:app --port 8077
 """
+import hashlib
+import json
 import math
 import os
 import subprocess
@@ -17,7 +19,7 @@ import time
 from collections import defaultdict, deque
 import pandas as pd
 import joblib
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 MAXGAP = 5.0                               # seconds; a bigger gap voids rates
@@ -44,6 +46,34 @@ def _load_bundle():
 
 _load_bundle()
 
+
+def _load_evaluation():
+    """Load metrics only when they belong to the detector currently on disk.
+
+    evaluate.py writes atomically, and the model hash prevents an evaluation from an older
+    retrain being presented as the accuracy of a newer detector.
+    """
+    global EVALUATION
+    here = os.path.dirname(os.path.abspath(__file__))
+    evaluation_path = os.path.join(here, "artifacts", "model_evaluation.json")
+    model_path = os.path.join(here, "artifacts", "opsis_detector.joblib")
+    try:
+        with open(evaluation_path, encoding="utf-8") as source:
+            evaluation = json.load(source)
+        with open(model_path, "rb") as model_artifact:
+            model_sha256 = hashlib.sha256(model_artifact.read()).hexdigest()
+        if evaluation.get("modelArtifactSha256") != model_sha256:
+            print("[metrics] model evaluation is stale; accuracy will remain unavailable", flush=True)
+            EVALUATION = None
+            return
+        EVALUATION = evaluation
+    except (OSError, ValueError) as exc:
+        print(f"[metrics] model evaluation unavailable: {exc}", flush=True)
+        EVALUATION = None
+
+
+_load_evaluation()
+
 hist = defaultdict(lambda: deque(maxlen=K + 1))   # per-PID recent computed rows
 streak = defaultdict(int)                          # per-PID consecutive-anomaly count
 sys_prev = {}                                      # last system snapshot (for system rates)
@@ -67,6 +97,14 @@ class Proc(BaseModel):
 class Req(BaseModel):
     system: Sys
     processes: list[Proc]
+
+
+@app.get("/model-metrics")
+def model_metrics():
+    """Return the cached evaluation; never calculate metrics in a request."""
+    if EVALUATION is None:
+        raise HTTPException(status_code=404, detail="The current model has not been evaluated")
+    return EVALUATION
 
 
 def baseline(name):
@@ -192,6 +230,7 @@ def retrain():
         if rc != 0:
             return {"status": "failed"}         # retrain.py bailed - the old model stays live
         _load_bundle()                          # swap the new bundle in
+        _load_evaluation()                      # expose the matching evaluation from this retrain
         hist.clear()                            # stored z-scores used the OLD baselines
         streak.clear()
         print("[retrain] done - model reloaded", flush=True)

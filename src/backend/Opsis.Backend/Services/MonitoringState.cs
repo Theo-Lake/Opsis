@@ -14,6 +14,20 @@ public class MonitoringState
     // restricted gets released on the way out).
     public bool ArgusEnabled { get; set; } = true;
 
+    // Suspended-process watchdog settings. The frontend pushes its persisted preference at startup;
+    // PolicyEngine reads these values when deciding whether a one-shot reminder is due.
+    private volatile bool _watchdogEnabled = true;
+    private volatile int _watchdogMinutes = 10;
+
+    public bool WatchdogEnabled => _watchdogEnabled;
+    public int WatchdogMinutes => _watchdogMinutes;
+
+    public void SetWatchdog(bool enabled, int minutes)
+    {
+        _watchdogEnabled = enabled;
+        _watchdogMinutes = Math.Clamp(minutes, 1, 60);
+    }
+
     // User's Priorities-page config, pushed live from the frontend (Hub.SetPriorities/SetExclusions).
     // Matched by process NAME, not PID: a PID churns and one app (Chrome, Discord) spans many the
     // user thinks of as a single app. Replaced wholesale on each edit; volatile so the Argus tick

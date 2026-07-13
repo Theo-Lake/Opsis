@@ -8,10 +8,6 @@ namespace Opsis.Backend.Services;
 // day rolls over, so "Actions Today" stays honest. In-memory only - a restart starts the day fresh.
 public class ArgusMetrics
 {
-    // Held-out precision of the current detector, as measured by evaluate.py. Isolation Forest is
-    // unsupervised, so there's no live accuracy to read - update this constant when you retrain.
-    public const double ModelAccuracy = 99.5;
-
     private readonly IHubContext<TelemetryHub> _hub;
     private readonly object _lock = new();
 
@@ -52,7 +48,6 @@ public class ArgusMetrics
                 actionsToday = _actions,
                 ramReclaimedMb = _ramReclaimedMb,
                 spikesCaught = _spikesCaught,
-                accuracy = ModelAccuracy,
             };
         }
     }

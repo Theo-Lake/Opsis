@@ -146,25 +146,7 @@ before app-wide actions are enabled.
 
 ---
 
-## 2. Suspended-process watchdog backend
-
-The Settings controls and toast rendering exist, but the backend does not emit watchdog events.
-
-- Make `watchdogOn` and `watchdogMins` backend-owned settings and synchronize them on startup.
-- Record the UTC suspension time only after an Argus suspend action succeeds.
-- Emit one `kind: "watchdog"` feed event when a process crosses the configured duration.
-- Clear its watchdog state when the process resumes, exits, is killed, or Argus is disabled.
-- Prevent repeated notifications for the same uninterrupted suspension.
-- Prefer an optional Resume action in the notification, routed through the existing process endpoint.
-- Keep manual process-page suspensions distinct unless the product explicitly decides the Argus
-  watchdog should cover them too.
-
-Acceptance: a process suspended by Argus for the configured duration creates exactly one translated
-notification, and no stale reminder survives a resume or PID exit/reuse.
-
----
-
-## 3. Database storage toggle backend
+## 2. Database storage toggle backend
 
 The Database page toggle is currently UI-only. Its intended behavior is: **collection and live UI
 continue; only persistence stops**.
@@ -185,7 +167,7 @@ rows, and turning it back on resumes inserts without restarting Opsis.
 
 ---
 
-## 4. Historical app catalog for priorities, modes, and exclusions
+## 3. Historical app catalog for priorities, modes, and exclusions
 
 Saved modes and exclusions are name-based, so they can represent an app that is not currently
 running. The picker still needs a catalog that exposes those past apps.
@@ -203,15 +185,15 @@ restart, and takes effect the next time the app runs.
 
 ---
 
-## 5. Analytics correctness and missing signals
+## 4. Analytics correctness and missing signals
 
-### 5a. Align comparison ranges
+### 4a. Align comparison ranges
 
 The comparison tiles and distribution series must describe the same time range. Choose one contract
 (recommended: the selected recent range) and make `/api/analytics/comparison` return all values from
 that range. Labels must say what the endpoint actually measures.
 
-### 5b. Add real I/O and responsiveness inputs
+### 4b. Add real I/O and responsiveness inputs
 
 The efficiency endpoint can honestly calculate CPU, RAM, and thermal scores. I/O and responsiveness
 remain unavailable until collectors exist.
@@ -221,7 +203,7 @@ remain unavailable until collectors exist.
 - Extend daily summaries with the sufficient statistics needed for range history.
 - Keep absent sub-scores as `null`; never substitute zero for missing data.
 
-### 5c. Accurate risk-event history
+### 4c. Accurate risk-event history
 
 The current risk summary is useful but uses aggregate/proxy semantics. For exact "risks found" and
 neutralization attribution, add a compact event record when an app crosses the risk threshold and
@@ -230,13 +212,12 @@ incident is not counted repeatedly.
 
 ---
 
-## 6. Suggested implementation order
+## 5. Suggested implementation order
 
 1. Policy Phase 1 foreground/app recency clamp.
-2. Suspended-process watchdog backend.
-3. Database storage toggle backend.
-4. Historical app catalog for priorities/modes/exclusions.
-5. Analytics comparison range correction.
-6. Policy Phase 2 coordinated app decisions.
-7. Disk/network/responsiveness collectors and workload-aware policy.
-8. Exact risk-event history.
+2. Database storage toggle backend.
+3. Historical app catalog for priorities/modes/exclusions.
+4. Analytics comparison range correction.
+5. Policy Phase 2 coordinated app decisions.
+6. Disk/network/responsiveness collectors and workload-aware policy.
+7. Exact risk-event history.

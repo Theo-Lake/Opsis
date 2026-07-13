@@ -12,6 +12,8 @@ public static class MonitoringEndpoints
                 isRunning = state.IsRunning,
                 safeMode = state.SafeMode,
                 argusEnabled = state.ArgusEnabled,
+                watchdogEnabled = state.WatchdogEnabled,
+                watchdogMinutes = state.WatchdogMinutes,
                 activity = SystemActivityService.Token(activity.Current),
             }));
     }

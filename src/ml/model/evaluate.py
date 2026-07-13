@@ -11,10 +11,15 @@ Honest caveats to state alongside the number:
   * Precision depends on the normal:anomaly ratio (prevalence). Recall and the false-alarm rate
     are prevalence-independent, so they're the robust headline numbers.
 """
+import hashlib
+import json
+import os
+from datetime import datetime, timezone
+
 import pandas as pd
 import numpy as np
 from sklearn.ensemble import IsolationForest
-from sklearn.metrics import confusion_matrix, precision_score, recall_score, f1_score
+from sklearn.metrics import balanced_accuracy_score, confusion_matrix, precision_score, recall_score, f1_score
 
 FEATURES = ["CpuZ", "RamZ", "CpuShare", "RamShare",
             "CpuRate", "RamRate", "SystemCpuRate", "SystemRamRate"]   # accels dropped (noise, see train_model.py)
@@ -85,6 +90,7 @@ precision = precision_score(y_true, y_pred)
 recall    = recall_score(y_true, y_pred)
 f1        = f1_score(y_true, y_pred)
 false_alarm = fp / (fp + tn)                          # % of normal activity wrongly flagged
+balanced_accuracy = balanced_accuracy_score(y_true, y_pred)
 
 print("Confusion matrix (rows = actual, cols = predicted)")
 print(f"                 pred NORMAL   pred ANOMALY")
@@ -95,6 +101,7 @@ print(f"  Recall      : {recall:6.1%}   (of real faults, how many we caught)")
 print(f"  False-alarm : {false_alarm:6.1%}   (of normal activity, how much we wrongly flagged)")
 print(f"  Precision   : {precision:6.1%}   (at this 50/50 test mix - INFLATED, see below)")
 print(f"  F1 score    : {f1:6.1%}   (also inflated by the 50/50 mix)")
+print(f"  Accuracy    : {balanced_accuracy:6.1%}   (balanced recall + specificity)")
 print()
 
 # Recall and false-alarm don't depend on how common anomalies are; precision does. The 50/50
@@ -174,3 +181,36 @@ print(f"  Predictive rate, GRADUAL leaks   : {grad_early/grad_total:6.0%}   <- t
 print("   - Distinct from detection recall above: that's 'caught eventually', this is 'caught EARLY'.")
 print(f"   - Fast leaks are un-predictable by design (they go visible before the {K_TREND}-tick window fills),")
 print("     so they drag the all-speeds number down; they still get caught reactively once developed.")
+
+# Save the measured result for the scorer/backend/UI. Balanced accuracy is the honest headline here:
+# unlike precision, it does not change when the assumed real-world anomaly prevalence changes.
+def _precision_at(prevalence):
+    tp_rate, fp_rate = prevalence * recall, (1 - prevalence) * false_alarm
+    return tp_rate / (tp_rate + fp_rate) if (tp_rate + fp_rate) else 0.0
+
+
+model_artifact_path = os.path.join("artifacts", "opsis_detector.joblib")
+with open(model_artifact_path, "rb") as model_artifact:
+    model_artifact_sha256 = hashlib.sha256(model_artifact.read()).hexdigest()
+
+evaluation = {
+    "balancedAccuracy": round(float(balanced_accuracy) * 100, 2),
+    "recall": round(float(recall) * 100, 2),
+    "falseAlarmRate": round(float(false_alarm) * 100, 2),
+    "precisionAtOnePercentPrevalence": round(float(_precision_at(0.01)) * 100, 2),
+    "predictiveRate": round(float(early / total) * 100, 2),
+    "gradualLeakPredictiveRate": round(float(grad_early / grad_total) * 100, 2),
+    "normalSamples": int(N_NORMAL),
+    "anomalySamples": int(N_ANOMALY),
+    "evaluatedAtUtc": datetime.now(timezone.utc).isoformat(),
+    "modelArtifactSha256": model_artifact_sha256,
+    "basis": "Held-out real normal telemetry and simulated developed CPU-spike/RAM-leak faults",
+}
+
+os.makedirs("artifacts", exist_ok=True)
+evaluation_path = os.path.join("artifacts", "model_evaluation.json")
+temporary_path = evaluation_path + ".tmp"
+with open(temporary_path, "w", encoding="utf-8") as output:
+    json.dump(evaluation, output, indent=2)
+os.replace(temporary_path, evaluation_path)
+print(f"\nsaved {evaluation_path} (balanced accuracy={balanced_accuracy:.1%})")

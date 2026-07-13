@@ -19,9 +19,20 @@ public class ArgusFeed
         _hub = hub;
     }
 
-    public void Push(string title, string detail, string kind)
+    public void Push(
+        string title,
+        string detail,
+        string kind,
+        string? processName = null,
+        int? durationMinutes = null)
     {
-        var evt = new ArgusEvent(title, detail, kind, DateTime.UtcNow);
+        var evt = new ArgusEvent(
+            title,
+            detail,
+            kind,
+            DateTime.UtcNow,
+            processName,
+            durationMinutes);
 
         lock (_lock)
         {

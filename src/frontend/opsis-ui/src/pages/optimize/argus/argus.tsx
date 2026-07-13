@@ -3,7 +3,7 @@ import StatCard from "../../../components/general/statCard/StatCard";
 import "./argus.css";
 import { useTranslation } from "react-i18next";
 import ArgusTab from "../../../components/argus/argusTab/argusTab";
-import { useArgusMetrics } from "../../../hooks/useArgus";
+import { useArgusMetrics, useModelMetrics } from "../../../hooks/useArgus";
 import { useMaturity } from "../../../hooks/useAnalytics";
 import IsolationForest from "../../../components/argus/isolationForest/IsolationForest";
 import ActivityFeed from "../../../components/general/activityFeed/ActivityFeed";
@@ -18,6 +18,7 @@ function formatRam(mb: number): string {
 export default function Argus() {
 	const { t } = useTranslation();
 	const metrics = useArgusMetrics();
+	const modelMetrics = useModelMetrics();
 	const maturity = useMaturity();
 
 	return (
@@ -43,10 +44,11 @@ export default function Argus() {
 						color="#3b82f6"
 					/>
 					<StatCard
-						title={t("argus.accuracy")}
-						value={metrics ? `${metrics.accuracy}%` : undefined}
-						subtitle={t("argus.precision")}
+						title={t("argusValidationAccuracyTitle")}
+						value={modelMetrics ? `${modelMetrics.balancedAccuracy.toFixed(1)}%` : undefined}
+						subtitle={t("argusValidationAccuracy")}
 						color="#a855f7"
+						loading={modelMetrics === undefined}
 					/>
 					<StatCard
 						title={t("argus.ramReclaimed")}

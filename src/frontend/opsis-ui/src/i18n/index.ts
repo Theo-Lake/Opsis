@@ -2,6 +2,10 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
 const en = {
+	watchdogNotificationTitle: "{{name}} is still suspended",
+	watchdogNotificationDetail: "Argus has kept it paused for {{count}} minutes.",
+	argusValidationAccuracyTitle: "Validation Accuracy",
+	argusValidationAccuracy: "real normal data + simulated CPU/RAM faults",
 	shell: {
 		sections: { monitor: "MONITOR", optimise: "OPTIMISE", analyse: "ANALYSE" },
 		nav: {
@@ -74,6 +78,10 @@ const en = {
 };
 
 const ptBR = {
+	watchdogNotificationTitle: "{{name}} ainda está suspenso",
+	watchdogNotificationDetail: "O Argus o manteve pausado por {{count}} minutos.",
+	argusValidationAccuracyTitle: "Precisão de validação",
+	argusValidationAccuracy: "dados normais reais + falhas simuladas de CPU/RAM",
 	shell: {
 		sections: { monitor: "MONITORAR", optimise: "OTIMIZAR", analyse: "ANALISAR" },
 		nav: {

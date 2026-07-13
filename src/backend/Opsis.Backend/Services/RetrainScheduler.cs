@@ -20,6 +20,7 @@ public class RetrainScheduler : BackgroundService
     private readonly IHttpClientFactory _httpFactory;
     private readonly IHubContext<TelemetryHub> _hub;
     private readonly SystemActivityService _activity;
+    private readonly ModelMetricsService _modelMetrics;
 
     private readonly object _lock = new();
     private int _intervalDays = 4;
@@ -27,12 +28,13 @@ public class RetrainScheduler : BackgroundService
     private bool _running;   // a retrain POST is in flight
 
     public RetrainScheduler(ILogger<RetrainScheduler> logger, IHttpClientFactory httpFactory,
-        IHubContext<TelemetryHub> hub, SystemActivityService activity)
+        IHubContext<TelemetryHub> hub, SystemActivityService activity, ModelMetricsService modelMetrics)
     {
         _logger = logger;
         _httpFactory = httpFactory;
         _hub = hub;
         _activity = activity;
+        _modelMetrics = modelMetrics;
         Load();
     }
 
@@ -109,6 +111,7 @@ public class RetrainScheduler : BackgroundService
             {
                 lock (_lock) { _lastRetrainAt = DateTime.UtcNow; Save(); }
                 _logger.LogInformation("Retrain complete - model reloaded");
+                await _modelMetrics.RefreshAsync(ct);
                 Broadcast();
             }
             else

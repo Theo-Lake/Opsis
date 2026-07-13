@@ -45,6 +45,8 @@ builder.Services.AddSingleton<GpuService>();
 builder.Services.AddSingleton<ActionConfirmation>();
 builder.Services.AddSingleton<ArgusFeed>();
 builder.Services.AddSingleton<ArgusMetrics>();
+builder.Services.AddSingleton<ModelMetricsService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ModelMetricsService>());
 builder.Services.AddSingleton<ArgusActionHistory>();
 builder.Services.AddSingleton<SystemActivityService>();
 builder.Services.AddSingleton<DbStatsService>();
@@ -100,6 +102,7 @@ app.OptimizeDb();
 app.Services.GetRequiredService<ActionConfirmation>().MapEndpoint(app);
 app.Services.GetRequiredService<ArgusFeed>().MapEndpoint(app);
 app.Services.GetRequiredService<ArgusMetrics>().MapEndpoint(app);
+app.Services.GetRequiredService<ModelMetricsService>().MapEndpoint(app);
 app.Services.GetRequiredService<RetrainScheduler>().MapEndpoint(app);
 
 var dbStats = app.Services.GetRequiredService<DbStatsService>();

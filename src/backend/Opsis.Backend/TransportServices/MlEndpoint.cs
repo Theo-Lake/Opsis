@@ -4,6 +4,19 @@ using Opsis.Backend.Models;
 
 namespace Opsis.Backend.TransportServices;
 
+public sealed record ModelEvaluationMetrics(
+    double BalancedAccuracy,
+    double Recall,
+    double FalseAlarmRate,
+    double PrecisionAtOnePercentPrevalence,
+    double PredictiveRate,
+    double GradualLeakPredictiveRate,
+    int NormalSamples,
+    int AnomalySamples,
+    DateTime EvaluatedAtUtc,
+    string ModelArtifactSha256,
+    string Basis);
+
 public class MlEndpoint
 {
     // After a failure, don't re-attempt for this long - a dead scorer would otherwise cost a
@@ -38,6 +51,23 @@ public class MlEndpoint
             _logger.LogWarning("ML scorer unreachable ({Message}) - retrying in {Seconds}s",
                 e.Message, RetryAfter.TotalSeconds);
             return new();   // graceful degrade: empty list = take no action
+        }
+    }
+
+    public async Task<ModelEvaluationMetrics?> GetModelMetricsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var resp = await _http.GetAsync("http://127.0.0.1:8077/model-metrics", cancellationToken);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+            resp.EnsureSuccessStatusCode();
+            return await resp.Content.ReadFromJsonAsync<ModelEvaluationMetrics>(
+                cancellationToken: cancellationToken);
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+        {
+            _logger.LogDebug("Model evaluation unavailable: {Message}", e.Message);
+            return null;
         }
     }
 }
