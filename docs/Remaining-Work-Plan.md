@@ -146,28 +146,7 @@ before app-wide actions are enabled.
 
 ---
 
-## 2. Database storage toggle backend
-
-The Database page toggle is currently UI-only. Its intended behavior is: **collection and live UI
-continue; only persistence stops**.
-
-- Add `StorageEnabled` to backend monitoring state, defaulting to `true`.
-- Gate every `StorageService` write path with that state; do not gate collectors, telemetry broadcasts,
-  ML diagnosis, or Argus policy evaluation.
-- Expose the value in `/api/monitoring/state` and add a hub method such as
-  `SetDbStorageEnabled(bool enabled)`.
-- Initialize the frontend from backend state, then push changes through the hub. Do not let a stale
-  browser/localStorage value silently override the running backend.
-- Persist the preference if it must survive backend restarts.
-- While storage is off, communicate that historical graphs will have a gap; current/live components
-  should continue working normally.
-
-Acceptance: turning storage off leaves live telemetry and Argus working, creates no new telemetry
-rows, and turning it back on resumes inserts without restarting Opsis.
-
----
-
-## 3. Historical app catalog for priorities, modes, and exclusions
+## 2. Historical app catalog for priorities, modes, and exclusions
 
 Saved modes and exclusions are name-based, so they can represent an app that is not currently
 running. The picker still needs a catalog that exposes those past apps.
@@ -185,15 +164,15 @@ restart, and takes effect the next time the app runs.
 
 ---
 
-## 4. Analytics correctness and missing signals
+## 3. Analytics correctness and missing signals
 
-### 4a. Align comparison ranges
+### 3a. Align comparison ranges
 
 The comparison tiles and distribution series must describe the same time range. Choose one contract
 (recommended: the selected recent range) and make `/api/analytics/comparison` return all values from
 that range. Labels must say what the endpoint actually measures.
 
-### 4b. Add real I/O and responsiveness inputs
+### 3b. Add real I/O and responsiveness inputs
 
 The efficiency endpoint can honestly calculate CPU, RAM, and thermal scores. I/O and responsiveness
 remain unavailable until collectors exist.
@@ -203,7 +182,7 @@ remain unavailable until collectors exist.
 - Extend daily summaries with the sufficient statistics needed for range history.
 - Keep absent sub-scores as `null`; never substitute zero for missing data.
 
-### 4c. Accurate risk-event history
+### 3c. Accurate risk-event history
 
 The current risk summary is useful but uses aggregate/proxy semantics. For exact "risks found" and
 neutralization attribution, add a compact event record when an app crosses the risk threshold and
@@ -212,12 +191,11 @@ incident is not counted repeatedly.
 
 ---
 
-## 5. Suggested implementation order
+## 4. Suggested implementation order
 
 1. Policy Phase 1 foreground/app recency clamp.
-2. Database storage toggle backend.
-3. Historical app catalog for priorities/modes/exclusions.
-4. Analytics comparison range correction.
-5. Policy Phase 2 coordinated app decisions.
-6. Disk/network/responsiveness collectors and workload-aware policy.
-7. Exact risk-event history.
+2. Historical app catalog for priorities/modes/exclusions.
+3. Analytics comparison range correction.
+4. Policy Phase 2 coordinated app decisions.
+5. Disk/network/responsiveness collectors and workload-aware policy.
+6. Exact risk-event history.

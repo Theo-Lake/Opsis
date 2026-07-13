@@ -83,6 +83,12 @@ public class TelemetryHub : Hub
         return Task.CompletedTask;
     }
 
+    public async Task SetDbStorageEnabled(bool enabled)
+    {
+        _state.StorageEnabled = enabled;
+        await Clients.All.SendAsync("DatabaseStorageState", new { enabled });
+    }
+
     // Priorities page: the ordered list of apps the user wants protected + boosted. Sent as
     // process names (not PIDs) so it survives PID churn - see MonitoringState. The PolicyEngine
     // reads this fresh each Argus tick, so the change takes effect on the next pass.

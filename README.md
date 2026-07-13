@@ -30,6 +30,8 @@ The backend is a .NET Worker Service. It runs continuously, collecting telemetry
 ### ML Model - Argus
 
 ```bash
+cd src/ml/
+.venv-ml/Scripts/activate.ps1
 cd src/ml/use
 python run.py
 ```

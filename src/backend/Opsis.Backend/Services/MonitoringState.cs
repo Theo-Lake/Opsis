@@ -14,6 +14,10 @@ public class MonitoringState
     // restricted gets released on the way out).
     public bool ArgusEnabled { get; set; } = true;
 
+    // Database-page storage switch. Collection, live telemetry, ML scoring, and policy evaluation
+    // continue while this is false; only new telemetry persistence is skipped.
+    public volatile bool StorageEnabled = true;
+
     // Suspended-process watchdog settings. The frontend pushes its persisted preference at startup;
     // PolicyEngine reads these values when deciding whether a one-shot reminder is due.
     private volatile bool _watchdogEnabled = true;

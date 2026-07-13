@@ -16,10 +16,14 @@ const MonitoringContext = createContext<{
     paused: boolean;
     toggle: () => void;
     activity: SystemActivity;
+    storageEnabled: boolean;
+    setStorageEnabled: (enabled: boolean) => void;
 }>({
     paused: false,
     toggle: () => {},
     activity: "idle",
+    storageEnabled: true,
+    setStorageEnabled: () => {},
 });
 
 export function MonitoringProvider({ children }: { children: ReactNode }) {
@@ -27,6 +31,7 @@ export function MonitoringProvider({ children }: { children: ReactNode }) {
     // What the backend is busy with (DB delete/optimize, model retrain) - pauses the engine and
     // drives the TopBar pill. Pushed live over SignalR; recovered from the state endpoint on load.
     const [activity, setActivity] = useState<SystemActivity>("idle");
+    const [storageEnabled, setStorageEnabledState] = useState(true);
 
     // Recover the real monitoring state from the backend on startup, so a full
     // reload doesn't show "running" when the engine is actually paused or busy.
@@ -36,6 +41,8 @@ export function MonitoringProvider({ children }: { children: ReactNode }) {
             .then((s) => {
                 setPaused(!s.isRunning);
                 if (s.activity) setActivity(s.activity as SystemActivity);
+                if (typeof s.storageEnabled === "boolean")
+                    setStorageEnabledState(s.storageEnabled);
             })
             .catch(() => {});
     }, []);
@@ -49,6 +56,13 @@ export function MonitoringProvider({ children }: { children: ReactNode }) {
         return () => connection.off("SystemActivity", onActivity);
     }, []);
 
+    useEffect(() => {
+        const onStorageState = (payload: { enabled: boolean }) =>
+            setStorageEnabledState(payload.enabled);
+        connection.on("DatabaseStorageState", onStorageState);
+        return () => connection.off("DatabaseStorageState", onStorageState);
+    }, []);
+
     const toggle = () => {
         const next = !paused;
         setPaused(next);
@@ -57,8 +71,23 @@ export function MonitoringProvider({ children }: { children: ReactNode }) {
             .catch((err) => console.error("Monitoring toggle failed:", err));
     };
 
+    const setStorageEnabled = (enabled: boolean) => {
+        const previous = storageEnabled;
+        setStorageEnabledState(enabled);
+        connection.invoke("SetDbStorageEnabled", enabled).catch((err) => {
+            setStorageEnabledState(previous);
+            console.error("Database storage toggle failed:", err);
+        });
+    };
+
     return (
-        <MonitoringContext.Provider value={{ paused, toggle, activity }}>
+        <MonitoringContext.Provider value={{
+            paused,
+            toggle,
+            activity,
+            storageEnabled,
+            setStorageEnabled,
+        }}>
             {children}
         </MonitoringContext.Provider>
     );

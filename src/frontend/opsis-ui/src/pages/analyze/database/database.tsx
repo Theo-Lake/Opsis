@@ -11,6 +11,7 @@ import ConfirmDialog from "../../../components/general/confirmDialog/ConfirmDial
 import { Database as DatabaseIcon, Lock } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useMonitoring } from "../../../context/MonitoringContext";
 
 // Presentation config per table (labels, formats, accent). The row DATA comes from the backend
 // (/api/history/*), keyed by the camelCased entity fields - so column keys are camelCase too.
@@ -99,10 +100,9 @@ function formatBytes(b: number): string {
 export default function Database() {
 	const { t } = useTranslation();
 	const [activeTable, setActiveTable] = useState("CpuReadings");
-	// TODO(logic): gate StorageService writes on this (a hub method e.g. SetDbStorageEnabled) and,
-	// when off, lock the Telemetry retention option in Settings (nothing is being stored). The
-	// Argus On/Off label mirrors MonitoringState.ArgusEnabled - what new rows get stamped with.
-	const [storing, setStoring] = useState(true);
+	// Backend-owned: turning this off skips telemetry writes only. Collection, live telemetry,
+	// Argus scoring, and process policy continue normally.
+	const { storageEnabled: storing, setStorageEnabled } = useMonitoring();
 	const [showStorageOff, setShowStorageOff] = useState(false);
 	const { argusEnabled } = useArgusSettings();
 	const { status } = useTelemetry();
@@ -173,7 +173,7 @@ export default function Database() {
 						<button
 							className="db-store-btn"
 							onClick={() =>
-								storing ? setShowStorageOff(true) : setStoring(true)
+								storing ? setShowStorageOff(true) : setStorageEnabled(true)
 							}
 							disabled={storageState === "no-signal"}
 							title={
@@ -250,8 +250,7 @@ export default function Database() {
 					confirmLabel={t("database.dialog.confirm")}
 					onConfirm={() => {
 						setShowStorageOff(false);
-						setStoring(false);
-						// TODO(logic): connection.invoke("SetDbStorageEnabled", false)
+						setStorageEnabled(false);
 					}}
 					onCancel={() => setShowStorageOff(false)}
 				/>

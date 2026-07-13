@@ -1,79 +1,96 @@
 List:
 
-[ ] - Make all buttons work in settings.
+UNDONE TASKS
+============
 
-[ ] - Finish Modes
-    [ ] - Make it so modes can be creatable and what to prioritize
-[ ] - Finish priorities
-    [ ] - Section where certain apps/processes can be pinned and moved around to be prioritized. (maybe this can be done in modes)
+[ ] - Finish Risk.
 
-[ ] - Finish Risk
-    [ ] - Section that shows suspicious activity that has occured or not, risk scores, graphs that show processes with risk, and
-    Argus AI recommendations on what should be done.
+[ ] - Finish Analytics.
+    [ ] - Replace the With/Without "Peak RAM" tile with "Time Under Memory Pressure".
+        Use existing RamReadings only: calculate readings where UsagePercentage >= 85 divided by
+        all readings for the same period, split by ArgusEnabled. No new table or collector needed.
+    [ ] - Replace the With/Without "Avg Temp" tile with "Time Under Thermal Pressure".
+        Use existing CpuReadings only: calculate valid readings where Temperature >= 80 C or
+        IsThrottling is true divided by all valid readings for the same period, split by
+        ArgusEnabled. Exclude invalid temperatures; fall back to IsThrottling or show no data.
 
-[ ] - Finish Analytics
-    [ ] - should show an activity log that should be also implemented on overview, which is what opsis and argus have optimised, along with other stuff.
+[ ] - Opsis cloud (has to pay).
 
-[ ] - Finish Argus
-    [x] - should have MLP and data graphs and all recommendations and should have some tweaks.
+[ ] - Add an Apple-widget-style feature that lets users customize Overview.
 
-[ ] - Maybe replace priorities with storage, a section that shows all previous logs of data and how long the user wants it saved for OR if they want to store it in Opsis cloud (has to pay).
+[ ] - Implement live CPU GHz with CallNtPowerInformation(ProcessorInformation) from powrprof.dll,
+    which returns PROCESSOR_POWER_INFORMATION.
 
-[x] - Finish safe mode feature
+[ ] - Fix unavailable GPU/CPU power draw, voltage, and clock measurements.
 
-[ ] - Add risk and Argus recommendations 
+[ ] - Use frontend labels for spikes and data to feed back into the model in Argus or Analytics.
 
-[ ] - feature to add overview to what the user wants in an "apple widget" esque manner. 
+[ ] - Wire "Allow Argus to kill" (UI done, default off).
+    [ ] - Push the setting to MonitoringState through SignalR.
+    [ ] - Gate PolicyEngine's kill branch with it.
 
-[ ] - Live CPU ghz implementation with CallNtPowerInformation(ProcessorInformation) from powrprof.dll → returns a PROCESSOR_POWER_INFORMATION
+[ ] - Add disk I/O.
 
-[ ] - try to fix issue with power draw in gpu and cpu and voltage and clock etc.
+[ ] - Fix the "just now" jitter so it changes only after one second.
 
-[x] - Make another popup that shows up when messing with Opsis related processes.
+[ ] - Add a compression/decompression strategy to reduce database size while supporting training.
 
-[x] - Make it so backend send the current state of a process, if its suspended too.
+COMPLETED TASKS
+===============
 
-[ ] - Use frontend to label spikes and data to feed back into the model in the argus section (maybe analytics)
+[x] - Make all buttons work in Settings.
 
-[ ] - Analytics should show data from the db, and have some insightful graphs and stuff.
+[x] - Finish Modes.
+    [x] - Make modes creatable and let the user choose what to prioritize.
 
-[x] - Create notifications
+[x] - Finish priorities.
+    [x] - Let apps/processes be pinned, reordered, and prioritized.
 
-[x] - Create a setting in settings that asks is like: ask permission before all process kills. (safe mode already does this, but safe mode is for both suspending and killing)
+[x] - Add the Risk section showing suspicious activity, risk scores, process-risk graphs, and Argus
+    recommendations.
 
-[x] - ActionConfirmation: server-side expiry for unanswered popups (auto-deny after 10 min,
-    pushes "ActionExpired" over SignalR so the frontend can show AUTO DENIED).
+[x] - Add the Analytics activity log showing what Opsis and Argus optimized.
 
-[x] - PolicyEngine: roll back the ladder level when the user denies an action (AIautomation now
-    returns whether it ran; a continuation reverts _state on denial).
+[x] - Finish Argus.
+    [x] - Add the MLP, data graphs, recommendations, and tweaks.
 
-[x] - Add everything onto program.cs and worker
+[x] - Finish the Safe Mode feature.
 
-[x] - fetch safeMode from frontend.
+[x] - Add Risk and Argus recommendations.
 
-[x] - Create ML telemtry so that argus section has data on it.
+[x] - Add a stronger popup when acting on Opsis-related processes.
 
-[ ] - Retrain scheduler: backend hosted service that runs retrain.py (use/retrain.py) when
-    retrainDays have passed since the last bundle, then restarts the scorer to load it.
-    The settings UI for retrainDays EXISTS (stepper, default 4d, localStorage) but nothing
-    consumes it yet - needs an endpoint/hub method to push retrainDays to the backend.
+[x] - Make the backend report whether a process is suspended.
 
-[ ] - Wire "Allow Argus to kill" setting (UI done, default off): push to MonitoringState like
-    SafeMode, gate PolicyEngine's kill branch on it.
+[x] - Make Analytics use database data and show insightful graphs.
 
-[ ] - Wire "Suspended process watchdog" setting (UI done: toggle + minutes): PolicyEngine
-    tracks when each pid entered Suspended; past the limit -> notification (pairs with
-    argusNotifs + the notifications feature).
+[x] - Create notifications.
 
-[x] - Have an Argus Turn off/On button
-[x] - Fix settings persistance on backend
+[x] - Add the Settings permission flow for process kills through Safe Mode.
 
-[x] - make safemode in settings work.
+[x] - Add server-side ActionConfirmation expiry for unanswered popups.
+    [x] - Auto-deny after 10 minutes and push ActionExpired through SignalR.
 
-[ ] - Create a performance measurment for WITH argus and WITHOUT
+[x] - Make PolicyEngine roll its ladder state back when the user denies an action.
 
-[ ] - add disk I/O
+[x] - Register the required services and endpoints in Program.cs and Worker.
 
-[ ] - fix the just now jitter to make it only not show just now if it goes over 1s
+[x] - Connect the frontend Safe Mode setting to the backend.
 
-[ ] - USE A COMPRESSION SERVICE TO MAKE THE DB MUCH SMALLER. AND DECOMPRESSION FOR TRAINING.
+[x] - Create ML telemetry for the Argus section.
+
+[x] - Add the retrain scheduler.
+    [x] - Run retraining on the configured interval, persist the schedule, hot-reload the scorer,
+        and synchronize the Settings countdown.
+
+[x] - Wire the suspended-process watchdog.
+    [x] - Synchronize settings through SignalR, track confirmed Argus suspensions, emit one
+        translated reminder, and clear safely on resume, kill, exit, PID reuse, or Argus shutdown.
+
+[x] - Add the Argus on/off button.
+
+[x] - Fix Settings persistence behavior.
+
+[x] - Make Safe Mode in Settings functional.
+
+[x] - Create database-backed performance measurements for With Argus and Without Argus.

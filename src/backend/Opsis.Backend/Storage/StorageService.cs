@@ -22,6 +22,7 @@ public class StorageService : IStorageService
 
     public async Task SaveCpuReadingAsync(CpuReading reading)
     {
+        if (!_state.StorageEnabled) return;
         try
         {
             using var context = await _contextFactory.CreateDbContextAsync();
@@ -49,6 +50,7 @@ public class StorageService : IStorageService
 
     public async Task SaveRamReadingAsync(RamReading reading)
     {
+        if (!_state.StorageEnabled) return;
         try
         {
             using var context = await _contextFactory.CreateDbContextAsync();
@@ -77,6 +79,7 @@ public class StorageService : IStorageService
 
     public async Task SaveGpuReadingAsync(GpuReading reading)
     {
+        if (!_state.StorageEnabled) return;
         try
         {
             using var context = await _contextFactory.CreateDbContextAsync();
@@ -105,6 +108,7 @@ public class StorageService : IStorageService
 
     public async Task SaveProcessReadingsAsync(List<ProcessReading> readings)
     {
+        if (!_state.StorageEnabled) return;
         try
         {
             using var context = await _contextFactory.CreateDbContextAsync();
