@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useArgusConfirmations, useArgusMetrics } from "../../../hooks/useArgus";
 import "./Recommendations.css";
+import i18n from "../../../i18n";
 
 // Argus recommendations - the "needs-you / at-a-glance" panel (Current Activity is the full log).
 //   SafeMode ON  -> Argus asks first: pending approvals rendered with Apply / Dismiss (same
@@ -71,19 +72,20 @@ export default function Recommendations() {
 	const metrics = useArgusMetrics();
 
 	const count = pending.length;
-	const badge =
-		count > 0 ? `${count} pending` : safeMode ? "monitoring" : "autopilot";
+	const badge = count > 0
+		? i18n.t("argus.pending", { count })
+		: safeMode ? i18n.t("argus.monitoring") : i18n.t("argus.autopilot");
 
 	const actions = metrics?.actionsToday;
 	const autoSub =
 		actions !== undefined
-			? `${actions} action${actions === 1 ? "" : "s"} today · acting without prompts`
-			: "acting automatically without prompts";
+			? i18n.t("argus.autoActions", { count: actions })
+			: i18n.t("argus.actingAutomatically");
 
 	return (
 		<div className="recs">
 			<div className="recs-head">
-				<span className="recs-kicker">RECOMMENDED</span>
+				<span className="recs-kicker">{i18n.t("argus.recommended")}</span>
 				<span className={`recs-badge${count > 0 ? " active" : ""}`}>
 					{badge}
 				</span>
@@ -107,7 +109,7 @@ export default function Recommendations() {
 								<span className="rec-metric">{meta.verb}</span>
 							</div>
 							<span className="rec-title">
-								{title || "Argus recommendation"}
+								{title || i18n.t("argus.recommendation")}
 							</span>
 							<span className="rec-desc">{what || p.reason}</span>
 							<div className="rec-actions">
@@ -115,13 +117,13 @@ export default function Recommendations() {
 									className="rec-btn apply"
 									onClick={() => respond(p.actionId, true)}
 								>
-									Apply
+									{i18n.t("argus.apply")}
 								</button>
 								<button
 									className="rec-btn dismiss"
 									onClick={() => respond(p.actionId, false)}
 								>
-									Dismiss
+									{i18n.t("argus.dismiss")}
 								</button>
 							</div>
 						</div>
@@ -131,8 +133,7 @@ export default function Recommendations() {
 				{/* SafeMode ON, nothing pending: idle state */}
 				{safeMode && count === 0 && (
 					<div className="recs-empty">
-						No pending recommendations — Argus will ask before it
-						acts.
+						{i18n.t("argus.noPending")}
 					</div>
 				)}
 
@@ -142,7 +143,7 @@ export default function Recommendations() {
 						<span className="rec-auto-pulse" />
 						<div className="rec-auto-text">
 							<span className="rec-auto-title">
-								Argus is on autopilot
+								{i18n.t("argus.autopilotOn")}
 							</span>
 							<span className="rec-auto-sub">{autoSub}</span>
 						</div>

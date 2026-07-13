@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import "./DataShares.css";
+import { useTranslation } from "react-i18next";
 
 // ─── Types ─────────────────────────────────────────────────────────
 
@@ -27,6 +28,7 @@ interface ShareCardProps {
 }
 
 const ShareCard: React.FC<ShareCardProps> = ({ item }) => {
+	const { t } = useTranslation();
 	const { resource, color, percentage, rows, storage } = item;
 	const hasData = percentage !== undefined;
 
@@ -43,7 +45,7 @@ const ShareCard: React.FC<ShareCardProps> = ({ item }) => {
 		>
 			<div className="share-card__glow" />
 
-			<h3 className="share-card__title">{resource} Data Share</h3>
+			<h3 className="share-card__title">{t("database.dataShare", { resource })}</h3>
 
 			<div className="share-card__body">
 				{/* Circular Ring */}
@@ -78,11 +80,11 @@ const ShareCard: React.FC<ShareCardProps> = ({ item }) => {
 				{/* Stats */}
 				<div className="share-stats">
 					<div className="share-stat">
-						<span className="share-stat__label">Rows</span>
+						<span className="share-stat__label">{t("database.rows")}</span>
 						<span className="share-stat__value">{rows ?? "—"}</span>
 					</div>
 					<div className="share-stat">
-						<span className="share-stat__label">Storage</span>
+						<span className="share-stat__label">{t("database.storage")}</span>
 						<span className="share-stat__value">{storage ?? "—"}</span>
 					</div>
 				</div>

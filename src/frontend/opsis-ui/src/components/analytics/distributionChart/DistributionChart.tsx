@@ -1,4 +1,5 @@
 import "./DistributionChart.css";
+import i18n from "../../../i18n";
 
 interface DistributionChartProps {
 	title: string;
@@ -15,7 +16,7 @@ interface DistributionChartProps {
 // raw counts) so Argus-on and Argus-off are comparable even when one has far more data.
 export default function DistributionChart({
 	title,
-	subtitle = "How often usage sat in each range — Argus on vs off",
+	subtitle = i18n.t("analyticsExtra.distributionSubtitle"),
 	unit,
 	binLabels = [],
 	withBins = [],
@@ -47,14 +48,14 @@ export default function DistributionChart({
 							className="dist-dot"
 							style={{ background: withColor }}
 						/>
-						On
+						{i18n.t("analyticsExtra.on")}
 					</span>
 					<span className="dist-legend-item">
 						<span
 							className="dist-dot"
 							style={{ background: withoutColor }}
 						/>
-						Off
+						{i18n.t("analyticsExtra.off")}
 					</span>
 				</div>
 			</div>
@@ -76,7 +77,7 @@ export default function DistributionChart({
 											height: `${(withoutPct[i] / maxPct) * 100}%`,
 											background: withoutColor,
 										}}
-										title={`Off: ${withoutPct[i].toFixed(1)}%`}
+										title={`${i18n.t("analyticsExtra.off")}: ${withoutPct[i].toFixed(1)}%`}
 									/>
 									<div
 										className="dist-bar"
@@ -84,7 +85,7 @@ export default function DistributionChart({
 											height: `${(withPct[i] / maxPct) * 100}%`,
 											background: withColor,
 										}}
-										title={`On: ${withPct[i].toFixed(1)}%`}
+										title={`${i18n.t("analyticsExtra.on")}: ${withPct[i].toFixed(1)}%`}
 									/>
 								</div>
 								<span className="dist-xlabel">{label}</span>
@@ -93,7 +94,7 @@ export default function DistributionChart({
 					</div>
 				</div>
 			) : (
-				<div className="dist-empty">No data yet</div>
+				<div className="dist-empty">{i18n.t("common.noDataYet")}</div>
 			)}
 
 			{unit && <span className="dist-unit">{unit}</span>}

@@ -1,4 +1,5 @@
 import "./ComparisonChart.css";
+import i18n from "../../../i18n";
 
 interface ComparisonChartProps {
 	title: string;
@@ -167,7 +168,7 @@ export default function ComparisonChart({
 						)}
 					</>
 				) : (
-					<div className="comp-empty">No data yet</div>
+					<div className="comp-empty">{i18n.t("common.noDataYet")}</div>
 				)}
 			</div>
 
@@ -178,11 +179,11 @@ export default function ComparisonChart({
 						style={{ background: withColor }}
 					/>
 					<span className="comp-legend-text">
-						With Opsis —{" "}
+						{i18n.t("analyticsExtra.withOpsis")} —{" "}
 						<strong>
 							{withAvg !== undefined ? `${withAvg} ${unit}` : "—"}
 						</strong>{" "}
-						avg
+					{i18n.t("analytics.averageSuffix")}
 					</span>
 				</div>
 				<div className="comp-legend-item">
@@ -191,13 +192,13 @@ export default function ComparisonChart({
 						style={{ background: withoutColor }}
 					/>
 					<span className="comp-legend-text">
-						Without Opsis —{" "}
+						{i18n.t("analyticsExtra.withoutOpsis")} —{" "}
 						<strong>
 							{withoutAvg !== undefined
 								? `${withoutAvg} ${unit}`
 								: "—"}
 						</strong>{" "}
-						avg
+					{i18n.t("analytics.averageSuffix")}
 					</span>
 				</div>
 			</div>

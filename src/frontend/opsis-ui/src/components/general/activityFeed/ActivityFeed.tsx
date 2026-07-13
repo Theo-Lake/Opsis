@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useArgusFeed, type ArgusEvent } from "../../../hooks/useArgus";
 import "./ActivityFeed.css";
+import i18n from "../../../i18n";
 
 // Dot colour per event kind (matches the kinds ArgusFeed.Push emits on the backend).
 const KIND_COLOR: Record<string, string> = {
@@ -48,12 +49,12 @@ export default function ActivityFeed() {
 	return (
 		<div className="activity-feed">
 			<div className="af-head">
-				<span className="af-kicker">CURRENT ACTIVITY</span>
-				<span className="af-sub">what Argus is doing now</span>
+				<span className="af-kicker">{i18n.t("argus.currentActivity")}</span>
+				<span className="af-sub">{i18n.t("argus.doingNow")}</span>
 			</div>
 
 			{events.length === 0 ? (
-				<div className="af-empty">Argus is idle — nothing to report yet.</div>
+				<div className="af-empty">{i18n.t("argus.idle")}</div>
 			) : (
 				<ul className="af-list">
 					{events.map((e, i) => (

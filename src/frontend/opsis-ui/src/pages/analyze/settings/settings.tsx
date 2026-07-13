@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-	Database,
 	Bell,
 	BrainCog,
 	Minimize2,
@@ -20,6 +19,7 @@ import {
 	GraduationCap,
 	RotateCcw,
 	HelpCircle,
+	Brain,
 } from "lucide-react";
 import AppLayout from "../../../components/layout/appLayout/AppLayout";
 import Toggle from "../../../components/general/toggle/Toggle";
@@ -27,6 +27,8 @@ import SettingCard from "../../../components/general/settingCard/SettingCard";
 import Select from "../../../components/general/select/Select";
 import ConfirmDialog from "../../../components/general/confirmDialog/ConfirmDialog";
 import { useArgusSettings, useRetrainSchedule } from "../../../hooks/useArgus";
+import { useDatabaseMaintenance } from "../../../hooks/useDatabase";
+import { useTranslation } from "react-i18next";
 import "./settings.css";
 
 const SETTINGS_KEY = "opsis-settings";
@@ -48,15 +50,24 @@ const ACCOUNT_EMAIL = "theoLake@Opsis.com";
 const LICENSE_PLAN = "Free";
 
 export default function Settings() {
+	const { t, i18n } = useTranslation();
 	// safeMode lives in useArgusSettings - the hook owns state + localStorage + backend sync.
 	const { safeMode, setSafeMode } = useArgusSettings();
+	// Delete / Optimize DB backends + the optimizer's live status (queued -> running -> completed).
+	const {
+		optimization,
+		optimizing,
+		deleting,
+		deleteDatabase,
+		optimizeDatabase,
+	} = useDatabaseMaintenance();
 
 	const [startup, setStartup] = useState(true);
-	const [retention, setRetention] = useState("30");
+	const [argusStartup, setArgusStartup] = useState(false);
 	const [showDelete, setShowDelete] = useState(false);
 	const [showOptimize, setShowOptimize] = useState(false);
 	const [showEmail, setShowEmail] = useState(false);
-	const [language, setLanguage] = useState("en");
+	const [language, setLanguage] = useState(i18n.resolvedLanguage === "pt-BR" ? "pt-BR" : "en");
 	const [retrainDays, setRetrainDays] = useState(4);
 	const [nowTs, setNowTs] = useState(Date.now());
 	// Retrain schedule owned by the backend scheduler (interval + last/next retrain).
@@ -78,7 +89,6 @@ export default function Settings() {
 			if (!raw) return;
 			const s = JSON.parse(raw);
 			if (s.startup !== undefined) setStartup(s.startup);
-			if (s.retention !== undefined) setRetention(s.retention);
 			if (s.language !== undefined) setLanguage(s.language);
 			if (s.retrainDays !== undefined) setRetrainDays(s.retrainDays);
 			if (s.riskAlerts !== undefined) setRiskAlerts(s.riskAlerts);
@@ -128,26 +138,29 @@ export default function Settings() {
 		setStartup(v);
 		persist({ startup: v });
 	};
-	const setRet = (v: string) => {
-		setRetention(v);
-		persist({ retention: v });
-	};
-	const handleDeleteDb = () => {
+	const handleDeleteDb = async () => {
 		setShowDelete(false);
-		// TODO(logic): wipe the telemetry DB on the backend (and optionally reset the Argus model).
-		//   e.g. fetch("http://localhost:5000/api/db/reset", { method: "POST" }).catch(() => {});
+		// Failures surface via the hook's `error` state; catch so the rejection isn't unhandled.
+		try {
+			await deleteDatabase();
+		} catch {
+			/* handled in-hook */
+		}
 	};
 
-	const handleOptimizeDb = () => {
+	const handleOptimizeDb = async () => {
 		setShowOptimize(false);
-		// TODO(logic): trigger backend DB optimization - roll up old raw telemetry into daily
-		//   summaries + VACUUM, keeping the important rows. e.g. POST /api/db/optimize.
+		try {
+			await optimizeDatabase();
+		} catch {
+			/* handled in-hook */
+		}
 	};
 
 	const setLang = (v: string) => {
 		setLanguage(v);
 		persist({ language: v });
-		// TODO(logic): switch the app locale (i18n) - nothing consumes `language` yet.
+		void i18n.changeLanguage(v);
 	};
 
 	const handleReplayTutorial = () => {
@@ -190,28 +203,25 @@ export default function Settings() {
 	};
 
 	return (
-		<AppLayout title="Settings">
+		<AppLayout title={t("settings.pageTitle")}>
 			<div className="settings-page">
 				<section className="settings-section">
 					<span className="settings-section-label">
-						MONITORING ENGINE
+						{t("settings.sections.monitoring")}
 					</span>
 
 					<SettingCard
 						className={`settings-card-safe${!safeMode ? " safe-active" : ""}`}
 						iconClassName="safe-icon"
 						icon={<AlertTriangle size={16} strokeWidth={1.8} />}
-						title="Safe Mode"
+						title={t("settings.safeMode.title")}
 						description={
 							<>
-								When enabled, Opsis will not make automatic
-								changes to process priorities or hardware
-								settings — all optimisations require your
-								approval.
+								{t("settings.safeMode.description")}
 								{!safeMode && (
 									<span className="safe-mode-warning">
 										{" "}
-										Opsis is actively managing your system.
+										{t("settings.safeMode.warning")}
 									</span>
 								)}
 							</>
@@ -227,19 +237,8 @@ export default function Settings() {
 					<SettingCard
 						className={`settings-card-kill${allowKill ? " kill-active" : ""}`}
 						icon={<ShieldAlert size={16} strokeWidth={1.8} />}
-						title="Allow Argus to kill processes"
-						description={
-							<>
-								Lets Argus terminate high-risk, misbehaving
-								processes —{" "}
-								<strong className="settings-forced-note">
-									it always asks for your approval first.
-								</strong>{" "}
-								When off, Argus can only slow down or pause
-								them.
-								{/* TODO: backend doesn't read this yet - wire to PolicyEngine kill branch */}
-							</>
-						}
+						title={t("settings.allowKill.title")}
+						description={t("settings.allowKill.description")}
 						control={
 							<Toggle
 								on={allowKill}
@@ -250,14 +249,14 @@ export default function Settings() {
 
 					<SettingCard
 						icon={<BrainCog size={16} strokeWidth={1.8} />}
-						title="Argus retrain"
-						description="How often Argus retrains itself on fresh data"
+						title={t("settings.retrain.title")}
+						description={t("settings.retrain.description")}
 						control={
 							<div className="settings-retrain-col">
 								<div className="settings-retrain-meta">
 									<span className="settings-retrain-next">
 										<AlarmClock size={11} strokeWidth={2} />
-										next in {retrainCountdown}
+										{t("settings.retrain.next", { countdown: retrainCountdown })}
 									</span>
 									<button
 										className={`settings-recommend-pill${retrainDays === 4 ? " met" : ""}`}
@@ -265,8 +264,8 @@ export default function Settings() {
 										disabled={retrainDays === 4}
 									>
 										{retrainDays === 4
-											? "✓ recommended"
-											: "recommended"}
+											? t("settings.retrain.recommendedMet")
+											: t("settings.retrain.recommended")}
 									</button>
 								</div>
 								<div className="settings-stepper">
@@ -290,7 +289,7 @@ export default function Settings() {
 										}
 									/>
 									<span className="settings-stepper-unit">
-										days
+										{t("settings.retrain.days")}
 									</span>
 									<button
 										className="settings-stepper-btn"
@@ -309,53 +308,27 @@ export default function Settings() {
 
 				<section className="settings-section">
 					<span className="settings-section-label">
-						DATA & STORAGE
+						{t("settings.sections.data")}
 					</span>
-
-					<SettingCard
-						icon={<Database size={16} strokeWidth={1.8} />}
-						title="Telemetry retention"
-						description="How long historical data is kept on disk"
-						control={
-							<Select
-								value={retention}
-								onChange={setRet}
-								options={[
-									{ value: "7", label: "7 days" },
-									{ value: "30", label: "30 days" },
-									{ value: "90", label: "90 days" },
-									{ value: "365", label: "1 year" },
-									{ value: "inf", label: "Infinite" },
-								]}
-							/>
-						}
-					/>
 
 					<SettingCard
 						className="settings-card-optimize"
 						iconClassName="optimize-icon"
 						icon={<Archive size={16} strokeWidth={1.8} />}
-						title="Optimize database size"
-						description={
-							<>
-								Compacts the database by rolling up old,
-								detailed telemetry into daily summaries —
-								keeping the{" "}
-								<span className="settings-optimize-note">
-									important rows (most-used apps, trends,
-									Argus's history)
-								</span>{" "}
-								while reclaiming disk space. Recent detail is
-								untouched.
-							</>
-						}
+						title={t("settings.optimize.title")}
+						description={t("settings.optimize.description")}
 						control={
 							<button
 								className="settings-optimize-btn"
 								onClick={() => setShowOptimize(true)}
+								disabled={optimizing || deleting}
 							>
 								<Sparkles size={14} strokeWidth={1.8} />
-								Optimize
+								{optimizing
+									? optimization?.status === "running"
+										? t("settings.optimize.running", { day: optimization.currentDay ? ` ${optimization.currentDay}` : "" })
+										: t("settings.optimize.queued")
+									: t("settings.optimize.button")}
 							</button>
 						}
 					/>
@@ -364,38 +337,28 @@ export default function Settings() {
 						className="settings-card-danger"
 						iconClassName="danger-icon"
 						icon={<Skull size={16} strokeWidth={1.8} />}
-						title="Reset database"
-						description={
-							<>
-								Permanently erases all stored telemetry.{" "}
-								<span className="settings-danger-note">
-									This also wipes Argus's training data and
-									baseline — the model will cold-start and
-									re-learn from scratch.
-								</span>{" "}
-								Your settings and modes are kept. This cannot be
-								undone.
-							</>
-						}
+						title={t("settings.reset.title")}
+						description={t("settings.reset.description")}
 						control={
 							<button
 								className="settings-delete-btn"
 								onClick={() => setShowDelete(true)}
+								disabled={optimizing || deleting}
 							>
 								<Trash2 size={14} strokeWidth={1.8} />
-								Delete
+								{deleting ? t("settings.reset.deleting") : t("settings.reset.button")}
 							</button>
 						}
 					/>
 				</section>
 
 				<section className="settings-section">
-					<span className="settings-section-label">INTERFACE</span>
+					<span className="settings-section-label">{t("settings.sections.interface")}</span>
 
 					<SettingCard
 						icon={<Rocket size={16} strokeWidth={1.8} />}
-						title="Start Opsis automatically on Windows startup"
-						description="Registers a startup entry via the Windows registry"
+						title={t("settings.startup.title")}
+						description={t("settings.startup.description")}
 						control={
 							<Toggle
 								on={startup}
@@ -405,9 +368,21 @@ export default function Settings() {
 					/>
 
 					<SettingCard
+						icon={<Brain size={16} strokeWidth={1.8} />}
+						title={t("settings.argusStartup.title")}
+						description={t("settings.argusStartup.description")}
+						control={
+							<Toggle
+								on={argusStartup}
+								onChange={() => setArgusStartup(!argusStartup)}
+							/>
+						}
+					/>
+
+					<SettingCard
 						icon={<Minimize2 size={16} strokeWidth={1.8} />}
-						title="Minimise to system tray on close"
-						description="Keeps the engine running in the background"
+						title={t("settings.tray.title")}
+						description={t("settings.tray.description")}
 						control={
 							<Toggle
 								on={minimiseToTray}
@@ -420,8 +395,8 @@ export default function Settings() {
 
 					<SettingCard
 						icon={<Bell size={16} strokeWidth={1.8} />}
-						title="Risk score alerts"
-						description="Notify when a process exceeds a score of 90"
+						title={t("settings.riskAlerts.title")}
+						description={t("settings.riskAlerts.description")}
 						control={
 							<Toggle
 								on={riskAlerts}
@@ -437,16 +412,14 @@ export default function Settings() {
 								<Bell size={12} strokeWidth={1.8} />
 							</>
 						}
-						title="Argus notifications" //TODO have notifications when argus does something.
+						title={t("settings.argusNotifications.title")}
 						description={
 							<>
-								Notify when Argus has recommendations or commits
-								auto-actions.
+								{t("settings.argusNotifications.description")}
 								{safeMode && !argusNotifs && (
 									<span className="settings-forced-note">
 										{" "}
-										Safe Mode relies on these to ask for
-										your approval.
+										{t("settings.argusNotifications.safeModeNote")}
 									</span>
 								)}
 							</>
@@ -458,7 +431,7 @@ export default function Settings() {
 										className="settings-recommend"
 										onClick={() => setArgusN(true)}
 									>
-										recommended with Safe Mode
+									{t("settings.argusNotifications.recommended")}
 									</button>
 								)}
 								<Toggle
@@ -471,8 +444,8 @@ export default function Settings() {
 
 					<SettingCard
 						icon={<AlarmClock size={16} strokeWidth={1.8} />}
-						title="Suspended process watchdog"
-						description="Notify when a process has been paused by Argus for longer than this"
+						title={t("settings.watchdog.title")}
+						description={t("settings.watchdog.description")}
 						control={
 							<div className="settings-retrain">
 								<Toggle
@@ -503,7 +476,7 @@ export default function Settings() {
 											}
 										/>
 										<span className="settings-stepper-unit">
-											min
+											{t("settings.watchdog.minutes")}
 										</span>
 										<button
 											className="settings-stepper-btn"
@@ -522,17 +495,17 @@ export default function Settings() {
 				</section>
 
 				<section className="settings-section">
-					<span className="settings-section-label">SUPPORT</span>
+					<span className="settings-section-label">{t("settings.sections.support")}</span>
 
 					<SettingCard
 						icon={<HelpCircle size={16} strokeWidth={1.8} />}
-						title="Help Me"
-						description="Report issues and share feedback here."
+						title={t("settings.help.title")}
+						description={t("settings.help.description")}
 						control={
 							<button
 								className="settings-help-btn"
 								onClick={() => setShowEmail((s) => !s)}
-								aria-label="Show contact email"
+								aria-label={t("settings.help.aria")}
 							>
 								<HelpCircle size={18} strokeWidth={2} />
 							</button>
@@ -552,36 +525,36 @@ export default function Settings() {
 
 					<SettingCard
 						icon={<GraduationCap size={16} strokeWidth={1.8} />}
-						title="Replay tutorial"
-						description="Walk through the Opsis onboarding tour again"
+						title={t("settings.tutorial.title")}
+						description={t("settings.tutorial.description")}
 						control={
 							<button
 								className="settings-replay-btn"
 								onClick={handleReplayTutorial}
 							>
 								<RotateCcw size={14} strokeWidth={1.8} />
-								Replay Tutorial
+								{t("settings.tutorial.button")}
 							</button>
 						}
 					/>
 				</section>
 
 				<section className="settings-section">
-					<span className="settings-section-label">LANGUAGE</span>
+					<span className="settings-section-label">{t("settings.sections.language")}</span>
 
 					<SettingCard
 						icon={<Languages size={16} strokeWidth={1.8} />}
-						title="Language"
-						description="Display language for the Opsis interface"
+						title={t("settings.language.title")}
+						description={t("settings.language.description")}
 						control={
 							<Select
 								value={language}
 								onChange={setLang}
 								options={[
-									{ value: "en", label: "English" },
+									{ value: "en", label: t("settings.language.english") },
 									{
 										value: "pt-BR",
-										label: "Português (Brasil)",
+										label: t("settings.language.portuguese"),
 									},
 								]}
 							/>
@@ -591,15 +564,15 @@ export default function Settings() {
 
 				<section className="settings-section">
 					<span className="settings-section-label">
-						ACCOUNT & LICENSE
+						{t("settings.sections.account")}
 					</span>
 
 					<SettingCard
 						icon={<Mail size={16} strokeWidth={1.8} />}
-						title="Opsis Account"
+						title={t("settings.account.title")}
 						description={
 							<>
-								Connected as{" "}
+								{t("settings.account.connected")}{" "}
 								<span className="settings-account-email">
 									{ACCOUNT_EMAIL}
 								</span>
@@ -608,7 +581,7 @@ export default function Settings() {
 						footer={
 							<button className="settings-login-btn">
 								<LogIn size={15} strokeWidth={1.8} />
-								Log in
+								{t("settings.account.login")}
 							</button>
 						}
 					/>
@@ -616,8 +589,8 @@ export default function Settings() {
 					<SettingCard
 						iconClassName="license-icon"
 						icon={<Crown size={16} strokeWidth={1.8} />}
-						title="Subscription"
-						description="Your current Opsis plan"
+						title={t("settings.account.subscription")}
+						description={t("settings.account.currentPlan")}
 						control={
 							<span className="settings-license-badge">
 								{LICENSE_PLAN}
@@ -636,19 +609,9 @@ export default function Settings() {
 							className="cd-warn-icon cd-warn-icon-danger"
 						/>
 					}
-					title="Delete the database?"
-					message={
-						<>
-							This permanently erases{" "}
-							<strong>all stored telemetry</strong>. It also wipes{" "}
-							<strong>Argus's training data and baseline</strong>{" "}
-							— the model will cold-start and have to re-learn
-							your system from scratch, and the with/without
-							efficiency history resets. Your settings and modes
-							are kept. <strong>This cannot be undone.</strong>
-						</>
-					}
-					confirmLabel="Delete everything"
+					title={t("settings.dialogs.deleteTitle")}
+					message={t("settings.dialogs.deleteMessage")}
+					confirmLabel={t("settings.dialogs.deleteConfirm")}
 					onConfirm={handleDeleteDb}
 					onCancel={() => setShowDelete(false)}
 				/>
@@ -657,31 +620,9 @@ export default function Settings() {
 			{showOptimize && (
 				<ConfirmDialog
 					tone="warning"
-					title="Optimize database size?"
-					message={
-						<>
-							This rolls up old, detailed{" "}
-							<strong>per-tick</strong> telemetry into{" "}
-							<strong>daily summaries</strong> (averages, peaks,
-							per-app totals) and reclaims the freed space. Recent
-							detail is untouched.
-							<br />
-							<br />
-							<strong style={{ color: "#f59e0b" }}>
-								It does slightly hinder Argus and Opsis
-							</strong>{" "}
-							— there's less granular history to learn from and to
-							chart — but only a little: the rollups keep the
-							patterns that actually matter (per-app baselines,
-							trends and Argus's history), and Argus mainly trains
-							on recent detailed data, which this leaves alone.{" "}
-							<strong>
-								The summarized per-tick detail can't be
-								restored.
-							</strong>
-						</>
-					}
-					confirmLabel="Optimize"
+					title={t("settings.dialogs.optimizeTitle")}
+					message={t("settings.dialogs.optimizeMessage")}
+					confirmLabel={t("settings.dialogs.optimizeConfirm")}
 					onConfirm={handleOptimizeDb}
 					onCancel={() => setShowOptimize(false)}
 				/>

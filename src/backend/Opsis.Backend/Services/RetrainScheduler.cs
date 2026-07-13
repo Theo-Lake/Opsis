@@ -19,6 +19,7 @@ public class RetrainScheduler : BackgroundService
     private readonly ILogger<RetrainScheduler> _logger;
     private readonly IHttpClientFactory _httpFactory;
     private readonly IHubContext<TelemetryHub> _hub;
+    private readonly SystemActivityService _activity;
 
     private readonly object _lock = new();
     private int _intervalDays = 4;
@@ -26,11 +27,12 @@ public class RetrainScheduler : BackgroundService
     private bool _running;   // a retrain POST is in flight
 
     public RetrainScheduler(ILogger<RetrainScheduler> logger, IHttpClientFactory httpFactory,
-        IHubContext<TelemetryHub> hub)
+        IHubContext<TelemetryHub> hub, SystemActivityService activity)
     {
         _logger = logger;
         _httpFactory = httpFactory;
         _hub = hub;
+        _activity = activity;
         Load();
     }
 
@@ -95,6 +97,8 @@ public class RetrainScheduler : BackgroundService
             if (_running) return;
             _running = true;
         }
+        // Pause the monitoring loop while the scorer trains (it can't score during a retrain anyway).
+        await _activity.SetAsync(SystemActivity.Retraining);
         try
         {
             _logger.LogInformation("Retrain due - asking the scorer to retrain + reload");
@@ -115,6 +119,7 @@ public class RetrainScheduler : BackgroundService
         finally
         {
             lock (_lock) { _running = false; }
+            await _activity.SetAsync(SystemActivity.Idle);
         }
     }
 

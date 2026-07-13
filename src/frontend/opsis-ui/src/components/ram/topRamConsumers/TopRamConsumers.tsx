@@ -1,4 +1,5 @@
 import "./TopRamConsumers.css";
+import { useTranslation } from "react-i18next";
 
 interface RamConsumer {
 	name: string;
@@ -11,14 +12,15 @@ interface TopRamConsumersProps {
 }
 
 export default function TopRamConsumers({ consumers }: TopRamConsumersProps) {
+	const { t } = useTranslation();
 	const hasData = consumers && consumers.length > 0;
 	const maxRam = hasData ? consumers![0].ramGb : 1;
 
 	return (
 		<div className="top-ram-consumers">
 			<div className="top-ram-header">
-				<span className="top-ram-col-process">TOP RAM CONSUMERS</span>
-				<span className="top-ram-col-ram">RAM USAGE</span>
+				<span className="top-ram-col-process">{t("monitor.ram.consumers")}</span>
+				<span className="top-ram-col-ram">{t("monitor.ram.ramUsage")}</span>
 			</div>
 
 			{hasData ? (
@@ -47,7 +49,7 @@ export default function TopRamConsumers({ consumers }: TopRamConsumersProps) {
 					))}
 				</div>
 			) : (
-				<div className="top-ram-nodata">no data</div>
+				<div className="top-ram-nodata">{t("common.noData")}</div>
 			)}
 		</div>
 	);

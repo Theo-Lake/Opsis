@@ -27,6 +27,81 @@ public static class SchemaEnsurer
         }
     }
 
+    public static void EnsureDatabaseMaintenance(IDbContextFactory<OpsisDbContext> factory)
+    {
+        using var db = factory.CreateDbContext();
+        var conn = db.Database.GetDbConnection();
+        if (conn.State != ConnectionState.Open) conn.Open();
+
+        Execute(conn, "PRAGMA journal_mode=WAL;");
+        Execute(conn, "PRAGMA busy_timeout=30000;");
+
+        Execute(conn, """
+            CREATE TABLE IF NOT EXISTS ProcessDailySummaries (
+                Day TEXT NOT NULL, Name TEXT NOT NULL, Path TEXT NOT NULL, ArgusEnabled INTEGER NOT NULL,
+                SampleCount INTEGER NOT NULL,
+                CpuSum REAL NOT NULL, CpuSumSquares REAL NOT NULL, CpuMin REAL NOT NULL, CpuMax REAL NOT NULL,
+                RamSum REAL NOT NULL, RamSumSquares REAL NOT NULL, RamMin REAL NOT NULL, RamMax REAL NOT NULL,
+                GpuSum REAL NOT NULL, GpuSumSquares REAL NOT NULL, GpuMin REAL NOT NULL, GpuMax REAL NOT NULL,
+                RiskSum REAL NOT NULL, RiskSumSquares REAL NOT NULL, RiskMin REAL NOT NULL, RiskMax REAL NOT NULL,
+                SuspiciousCount INTEGER NOT NULL,
+                PRIMARY KEY (Day, Name, Path, ArgusEnabled)
+            );
+            """);
+        Execute(conn, """
+            CREATE TABLE IF NOT EXISTS CpuDailySummaries (
+                Day TEXT NOT NULL, ArgusEnabled INTEGER NOT NULL, SampleCount INTEGER NOT NULL,
+                UsageSum REAL NOT NULL, UsageSumSquares REAL NOT NULL, UsageMin REAL NOT NULL, UsageMax REAL NOT NULL,
+                TemperatureSum REAL NOT NULL, TemperatureSumSquares REAL NOT NULL,
+                TemperatureMin REAL NOT NULL, TemperatureMax REAL NOT NULL, ThrottlingCount INTEGER NOT NULL,
+                PRIMARY KEY (Day, ArgusEnabled)
+            );
+            """);
+        Execute(conn, """
+            CREATE TABLE IF NOT EXISTS RamDailySummaries (
+                Day TEXT NOT NULL, ArgusEnabled INTEGER NOT NULL, SampleCount INTEGER NOT NULL,
+                UsageSum REAL NOT NULL, UsageSumSquares REAL NOT NULL, UsageMin REAL NOT NULL, UsageMax REAL NOT NULL,
+                UsedGbSum REAL NOT NULL, UsedGbSumSquares REAL NOT NULL, UsedGbMin REAL NOT NULL, UsedGbMax REAL NOT NULL,
+                PRIMARY KEY (Day, ArgusEnabled)
+            );
+            """);
+        Execute(conn, """
+            CREATE TABLE IF NOT EXISTS GpuDailySummaries (
+                Day TEXT NOT NULL, ArgusEnabled INTEGER NOT NULL, SampleCount INTEGER NOT NULL,
+                UsageSum REAL NOT NULL, UsageSumSquares REAL NOT NULL, UsageMin REAL NOT NULL, UsageMax REAL NOT NULL,
+                TemperatureSum REAL NOT NULL, TemperatureSumSquares REAL NOT NULL,
+                TemperatureMin REAL NOT NULL, TemperatureMax REAL NOT NULL,
+                VramUsageSum REAL NOT NULL, VramUsageSumSquares REAL NOT NULL,
+                VramUsageMin REAL NOT NULL, VramUsageMax REAL NOT NULL,
+                PRIMARY KEY (Day, ArgusEnabled)
+            );
+            """);
+        Execute(conn, """
+            CREATE TABLE IF NOT EXISTS DatabaseOptimizationDays (
+                Day TEXT PRIMARY KEY, CompletedAt TEXT NOT NULL, RowsDeleted INTEGER NOT NULL
+            );
+            """);
+        Execute(conn, """
+            CREATE TABLE IF NOT EXISTS DatabaseOptimizationStates (
+                Id INTEGER PRIMARY KEY CHECK (Id = 1), Status TEXT NOT NULL,
+                StartedAt TEXT NULL, CompletedAt TEXT NULL, CurrentDay TEXT NULL,
+                DaysProcessed INTEGER NOT NULL DEFAULT 0, RowsDeleted INTEGER NOT NULL DEFAULT 0,
+                Error TEXT NULL
+            );
+            """);
+        Execute(conn, "INSERT OR IGNORE INTO DatabaseOptimizationStates (Id, Status) VALUES (1, 'idle');");
+
+        Execute(conn, "CREATE INDEX IF NOT EXISTS IX_ProcessReadings_NameTimestamp ON ProcessReadings(Name, Timestamp, ArgusEnabled);");
+        Execute(conn, "CREATE INDEX IF NOT EXISTS IX_ProcessReadings_Retention ON ProcessReadings(Timestamp, IsSuspicious, RiskScore);");
+    }
+
+    private static void Execute(DbConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
     private static bool HasColumn(DbConnection conn, string table, string column)
     {
         using var cmd = conn.CreateCommand();

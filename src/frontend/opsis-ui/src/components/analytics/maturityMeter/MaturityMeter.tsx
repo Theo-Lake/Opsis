@@ -1,4 +1,5 @@
 import "./MaturityMeter.css";
+import i18n from "../../../i18n";
 
 interface MaturityMeterProps {
 	percentReady?: number; // 0-100 model maturity; undefined = no data
@@ -23,9 +24,9 @@ export default function MaturityMeter({
 	return (
 		<div className={`mat-card${compact ? " compact" : ""}`}>
 			<div className="mat-head">
-				<span className="mat-label">Argus Maturity</span>
+				<span className="mat-label">{i18n.t("analytics.maturity")}</span>
 				<span className={`mat-pct${hasData ? "" : " nodata"}`}>
-					{hasData ? `${percentReady}% ready` : "collecting baseline…"}
+					{hasData ? i18n.t("analytics.ready", { count: percentReady }) : i18n.t("analytics.collectingBaseline")}
 				</span>
 			</div>
 
@@ -39,13 +40,13 @@ export default function MaturityMeter({
 			{!compact && (
 				<div className="mat-meta">
 					<span>
-						Data collected:{" "}
+						{i18n.t("analytics.dataCollected")}:{" "}
 						<strong>
-							{daysOfData !== undefined ? `${daysOfData} days` : "—"}
+							{daysOfData !== undefined ? i18n.t("analytics.days", { count: daysOfData }) : "—"}
 						</strong>
 					</span>
 					<span>
-						Baseline (Argus off):{" "}
+						{i18n.t("analytics.baselineOff")}:{" "}
 						<strong>
 							{baselineHours !== undefined
 								? `${baselineHours} h`
@@ -53,15 +54,13 @@ export default function MaturityMeter({
 						</strong>
 					</span>
 					<span>
-						Confidence: <strong>{confidence ?? "—"}</strong>
+						{i18n.t("analytics.confidence")}: <strong>{confidence ?? "—"}</strong>
 					</span>
 				</div>
 			)}
 
 			<p className="mat-note">
-				Argus has a cold start — it needs data before it optimises well.
-				Every time Argus is off, the stored telemetry is labelled as the
-				baseline and fills the with/without efficiency graphs.
+				{i18n.t("analytics.maturityNote")}
 			</p>
 		</div>
 	);

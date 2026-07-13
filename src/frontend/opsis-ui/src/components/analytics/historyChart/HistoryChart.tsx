@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "./HistoryChart.css";
+import i18n from "../../../i18n";
 
 export interface HistoryPoint {
 	label: string; // x-axis label, e.g. "Jun 30"
@@ -138,7 +139,7 @@ export default function HistoryChart({
 						/>
 					</svg>
 				) : (
-					<div className="hist-empty">No data yet</div>
+					<div className="hist-empty">{i18n.t("common.noDataYet")}</div>
 				)}
 			</div>
 

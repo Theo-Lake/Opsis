@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useArgusScatter, type ScatterPoint } from "../../../hooks/useArgus";
 import "./IsolationForest.css";
+import i18n from "../../../i18n";
 
 // z-score domain the axes span; points are clamped to this by the scorer.
 const Z_MIN = -4;
@@ -53,7 +54,7 @@ export default function IsolationForest() {
 			<div className="iforest">
 				<Header trees={data?.trees ?? 300} watched={0} found={0} />
 				<div className="iforest-plot empty">
-					<span>Argus isn't scoring right now — turn it on to see the live isolation forest.</span>
+					<span>{i18n.t("argus.notScoring")}</span>
 				</div>
 			</div>
 		);
@@ -153,10 +154,10 @@ export default function IsolationForest() {
 			</div>
 
 			<div className="iforest-legend">
-				<span><i className="lg-dot normal" /> Normal telemetry</span>
-				<span><i className="lg-dot anomaly" /> Anomaly</span>
-				<span><i className="lg-line" /> Random partition</span>
-				<span><i className="lg-box" /> Isolation depth</span>
+				<span><i className="lg-dot normal" /> {i18n.t("argus.normalTelemetry")}</span>
+				<span><i className="lg-dot anomaly" /> {i18n.t("argus.anomaly")}</span>
+				<span><i className="lg-line" /> {i18n.t("argus.partition")}</span>
+				<span><i className="lg-box" /> {i18n.t("argus.depth")}</span>
 			</div>
 		</div>
 	);
@@ -166,23 +167,23 @@ function Header({ trees, watched, found }: { trees: number; watched: number; fou
 	return (
 		<div className="iforest-head">
 			<div className="iforest-head-text">
-				<span className="iforest-kicker">ANOMALY ISOLATION FOREST</span>
+				<span className="iforest-kicker">{i18n.t("argus.isolation")}</span>
 				<span className="iforest-sub">
-					Outliers isolated by random recursive partitioning across telemetry features
+					{i18n.t("argus.isolationSubtitle")}
 				</span>
 			</div>
 			<div className="iforest-stats">
 				<div className="iforest-stat">
 					<span className="iforest-stat-num blue">{trees}</span>
-					<span className="iforest-stat-label">trees<br />ensembled</span>
+					<span className="iforest-stat-label">{i18n.t("argus.trees")}</span>
 				</div>
 				<div className="iforest-stat">
 					<span className="iforest-stat-num">{watched}</span>
-					<span className="iforest-stat-label">processes<br />watched</span>
+					<span className="iforest-stat-label">{i18n.t("argus.processes")}</span>
 				</div>
 				<div className="iforest-stat">
 					<span className="iforest-stat-num amber">{found}</span>
-					<span className="iforest-stat-label">found<br />right now</span>
+					<span className="iforest-stat-label">{i18n.t("argus.found")}</span>
 				</div>
 			</div>
 		</div>

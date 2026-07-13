@@ -4,6 +4,7 @@ import { useArgusSettings } from "../../../hooks/useArgus";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import { useMonitoring } from "../../../context/MonitoringContext";
 import "./argusTab.css";
+import i18n from "../../../i18n";
 
 // Telemetry arrives every ~1s; if we've heard nothing for this long the backend is dead.
 // Catches silent deaths faster than SignalR's own status flag can.
@@ -44,16 +45,16 @@ export default function ArgusTab() {
 
 	const title =
 		state === "disconnected"
-			? "Offline"
+			? i18n.t("argus.offline")
 			: state === "off"
-				? "Resting"
-				: "Optimising";
+				? i18n.t("argus.resting")
+				: i18n.t("argus.optimising");
 	const engineStatus =
 		state === "disconnected"
-			? "No signal"
+			? i18n.t("argus.noSignal")
 			: state === "off"
-				? "Resting"
-				: "Active · sweeping";
+				? i18n.t("argus.resting")
+				: i18n.t("argus.activeSweeping");
 
 	return (
 		<div className={`argus-tab ${state}`}>
@@ -64,26 +65,25 @@ export default function ArgusTab() {
 			<div className="argus-tab-body">
 				<div className="argus-tab-headline">
 					<span className="argus-tab-title">
-						Argus is <strong>{title}</strong>
+						{i18n.t("argus.isState", { state: title })}
 					</span>
 					<span className="argus-tab-dot" />
 					<span className="argus-tab-badge">
-						Argus v1.0 · on-device
+						{i18n.t("argus.device")}
 					</span>
 				</div>
 
 				<p className="argus-tab-desc">
 					{state === "disconnected" ? (
-						"Can't reach the Opsis engine — is the backend running?"
+						i18n.t("argus.unreachable")
 					) : state === "off" ? (
-						"Argus is resting — turn it on to resume optimizing your system."
+						i18n.t("argus.restingDescription")
 					) : processCount > 0 ? (
 						<>
-							Watching <strong>{processCount} processes</strong>{" "}
-							in real time, rebalancing before slowdowns happen.
+							{i18n.t("argus.watching", { count: processCount })}
 						</>
 					) : (
-						"Argus is waiting for processes to appear, it may take a couple seconds."
+						i18n.t("argus.waiting")
 					)}
 				</p>
 			</div>
@@ -95,16 +95,16 @@ export default function ArgusTab() {
 					disabled={!connected}
 					title={
 						!connected
-							? "Backend unreachable"
+							? i18n.t("argus.backendUnreachable")
 							: argusEnabled
-								? "Turn Argus off"
-								: "Turn Argus on"
+								? i18n.t("argus.turnOff")
+								: i18n.t("argus.turnOn")
 					}
 				>
 					<Power size={20} strokeWidth={2.2} />
 				</button>
 				<div className="argus-tab-engine-text">
-					<span className="argus-tab-engine-label">ARGUS ENGINE</span>
+					<span className="argus-tab-engine-label">{i18n.t("argus.engine")}</span>
 					<span className="argus-tab-engine-status">
 						{engineStatus}
 					</span>

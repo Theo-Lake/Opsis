@@ -1,4 +1,5 @@
 import "./PerCoreLoad.css";
+import { useTranslation } from "react-i18next";
 
 function coreColor(v: number) {
 	return v >= 70 ? "#ef4444" : v >= 40 ? "#fbbf24" : "#3b82f6";
@@ -9,12 +10,13 @@ interface PerCoreLoadProps {
 }
 
 export default function PerCoreLoad({ cores }: PerCoreLoadProps) {
+	const { t } = useTranslation();
 	const hasData = cores && cores.length > 0;
 
 	return (
 		<div className="per-core-load">
 			<div className="per-core-load-header">
-				<span className="per-core-load-title">Per-core load</span>
+				<span className="per-core-load-title">{t("monitor.cpu.perCore")}</span>
 			</div>
 
 			{hasData ? (
@@ -44,7 +46,7 @@ export default function PerCoreLoad({ cores }: PerCoreLoadProps) {
 					})}
 				</div>
 			) : (
-				<div className="per-core-load-nodata">no data</div>
+				<div className="per-core-load-nodata">{t("common.noData")}</div>
 			)}
 		</div>
 	);

@@ -2,16 +2,24 @@ import { useEffect, useState } from "react";
 
 const API = "http://localhost:5000/api/analytics";
 
+// Last value per URL, kept for the session so a remount (e.g. navigating back to Analytics) shows
+// it instantly while the fresh one loads in the background - stale-while-revalidate.
+const cache = new Map<string, unknown>();
+
 // Fetch JSON with retry-until-up + periodic refresh. Shared by every analytics hook.
 function useJson<T>(url: string): T | null {
-	const [data, setData] = useState<T | null>(null);
+	const [data, setData] = useState<T | null>(
+		() => (cache.get(url) as T | undefined) ?? null,
+	);
 	useEffect(() => {
 		let stopped = false;
 		const load = (retry: boolean) =>
 			fetch(url)
 				.then((r) => (r.ok ? r.json() : Promise.reject()))
 				.then((d) => {
-					if (!stopped) setData(d);
+					if (stopped) return;
+					cache.set(url, d); // keep for the next remount
+					setData(d);
 				})
 				.catch(() => {
 					if (!stopped && retry) setTimeout(() => load(true), 3000);

@@ -38,7 +38,7 @@
 	align-items: stretch;
 }
 
-.risk-page .bottom-row .process-card,
+.risk-page .bottom-row .risk-proc-card,
 .risk-page .bottom-row .heatmap-card {
 	flex: 1;
 	max-width: none;

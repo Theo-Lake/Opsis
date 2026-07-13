@@ -139,12 +139,14 @@ public class ProcessManager : IProcessManager
                 {
                     _logger.LogInformation("ArgusAI Killing process " + pid);
                     killProcessById(pid);
+                    _state.RecordThreatNeutralized();
                 }
 
                 if (decision == "suspendProcess")
                 {
                     _logger.LogInformation("ArgusAI Suspending process " + pid);
                     suspendProcessById(pid);
+                    _state.RecordThreatNeutralized();
                 }
 
                 if (decision == "resumeProcess")

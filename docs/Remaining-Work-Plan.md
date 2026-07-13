@@ -22,14 +22,26 @@ Scope: finishing **Analytics**, wiring **Risk**, the **Telemetry retention** set
 
 ### Already done
 - Analytics **Bit 1** (comparison tiles) + **Bit 2** (comparison charts + distributions).
+- Analytics **Bit 3** (maturity meter) — `/api/analytics/maturity` + `useMaturity()`, wired on both
+  the Analytics hero and the Argus page (`compact`).
 - **Database page** fully wired (`/api/db/stats`, `/api/db/trends`, `/api/history/*`, cached).
 - **ArgusEnabled** labeling + Worker console `Argus`/`NonArgus` log.
+- **Delete DB + Optimize DB — backends done** (see §4; only the Settings buttons still need wiring).
+- **Tiered-retention / daily-summary infra done** — `DatabaseOptimizationService` folds raw rows
+  older than 14 days into `*DailySummaries`, keeps anomalies raw for 90 days, tracks progress in
+  `DatabaseOptimizationStates`/`DatabaseOptimizationDays`. Schema created by `SchemaEnsurer`
+  (`EnsureDatabaseMaintenance`: WAL, `busy_timeout`, summary tables, indexes). This is the "rollup
+  infra" §4b originally called for — **reuse it for Analytics history, don't rebuild.**
+- **DB storage toggle** — frontend scaffold present on the Database page (local `storing` state,
+  Argus-styled badge, off-confirm dialog). Backend still unwired (see §5).
+
+> **Status legend below:** ✅ done · 🟡 partly done (what's left is called out) · ⬜ not started.
 
 ---
 
 ## 1. Analytics — remaining
 
-### 1a. Fix the comparison inconsistency (small, do first)
+### 1a. Fix the comparison inconsistency ⬜ (small, do first)
 - **Problem:** tiles use `/api/analytics/comparison` (all-time avg); line charts use
   `/api/analytics/series` (last 14 days) → they disagree (tile "−2%", chart "+4%").
 - **Options:** (a) drop the two comparison line charts — the flat "without" baseline is misleading
@@ -39,7 +51,7 @@ Scope: finishing **Analytics**, wiring **Risk**, the **Telemetry retention** set
 - **Proper fairness (later):** per-session normalization — group by a `Session` (see 1c), normalize
   each session by its own workload proxy, then compare. Observational, not a controlled A/B.
 
-### 1b. Bit 3 — Maturity meter (easy, from counts)
+### 1b. Bit 3 — Maturity meter ✅ DONE (kept below for reference)
 - **Backend:** `GET /api/analytics/maturity` →
   - `baselineHours` ≈ `COUNT(CpuReadings WHERE ArgusEnabled=0) / 3600` (≈1 row/sec)
   - `daysOfData` = span between min/max `Timestamp`
@@ -91,7 +103,12 @@ const maturity = useMaturity();
 />
 ```
 
-### 1c. Bit 4 — Argus action ledger (biggest lift; unlocks KPIs + cumulative + breakdown + wins)
+### 1c. Bit 4 — Argus action ledger ⬜ NOT STARTED (biggest lift; unlocks KPIs + cumulative + breakdown + wins)
+
+> Current state: the Analytics KPI `StatCard`s (`Total Argus Actions`, `Total RAM Reclaimed`,
+> `CPU Hours Saved`, `Efficiency Score`), `ActionBreakdown`, and `WinsTable` are rendered as **empty
+> no-data scaffolds** in `analytics.tsx`. There is **no `ArgusAction` entity, ledger, or endpoint yet**
+> — this is the missing backend that lights all of them up. `ArgusMetrics` is still in-memory only.
 - **Entity** `Storage/Entities/ArgusAction.cs`: `Id, Timestamp, Pid, Name, ActionType (enum:
   BelowNormal/Idle/Suspend/Resume/Kill/Boost/Restore), Driver (cpu/ram), Predicted, Reactive,
   RamFreedMb`. Add the table via `SchemaEnsurer` (`CREATE TABLE IF NOT EXISTS`).
@@ -200,7 +217,9 @@ var wins = await db.ArgusActions.GroupBy(a => a.Name)
     .OrderByDescending(x => x.actions).Take(8).ToListAsync();
 ```
 
-### 1d. Bit 5 — Efficiency Score (last; needs new collectors)
+### 1d. Bit 5 — Efficiency Score ⬜ NOT STARTED (last; needs new collectors)
+
+> Current state: `EfficiencyScore` hero component is a scaffold; no backend samples or endpoint.
 - **Sub-scores:** CPU / RAM / Thermal computable now (temp already collected). **I/O** and
   **Responsiveness** need new collectors — Worker has `//TODO add disk`; context-switch/wake-up
   counters don't exist. Ship the 3, show "—" for the other 2 until their collectors land.
@@ -216,7 +235,7 @@ var wins = await db.ArgusActions.GroupBy(a => a.Name)
 carries `riskScore` / `isSuspicious` (Overview uses them). Risk components are built as no-data
 scaffolds in `components/risk/`.
 
-### 2a. Live gauge + high-risk list (easy — data already flowing)
+### 2a. Live gauge + high-risk list ⬜ (easy — data already flowing)
 - Can be done **frontend-only** off `TelemetryContext`: filter `telemetry.processes` to
   `riskScore >= threshold` (e.g. 70). Or add `GET /api/risk/current`.
 - `RiskGauge`: composite = weighted top-N (or count-based); label Low/Elevated/High; `activeVectors`
@@ -249,12 +268,12 @@ const riskProcesses = highRisk
 // <RiskProcessList processes={riskProcesses} />
 ```
 
-### 2b. Trend + heatmap (needs persistence)
+### 2b. Trend + heatmap ⬜ (needs persistence)
 - **Backend:** persist per-tick risk (max/avg) → daily rollup (`RiskSample` or a `DailyRollup`).
   `/api/risk/trend` (per-day score), `/api/risk/heatmap` (day → intensity bucket 0–4 from that day's max).
 - **Frontend:** wire `RiskTrendGraph` + `RiskHeatMap`.
 
-### 2c. Stat cards (needs risk events)
+### 2c. Stat cards ⬜ (needs risk events)
 - **Backend:** `RiskEvent` row when a process **crosses** the high-risk threshold ("risk found");
   mark "neutralized" when the **ArgusAction ledger** (Bit 4) kills/suspends it. `/api/risk/summary`
   → Total Risks Found, High Risk Processes (current), Threats Neutralized.
@@ -265,10 +284,15 @@ const riskProcesses = highRisk
 
 ---
 
-## 3. Telemetry retention setting
+## 3. Telemetry retention setting — ⬜ NOT STARTED
 
 **Current:** UI-only. `settings.tsx` `setRet` persists to localStorage; nothing prunes the DB.
-Options include `inf` (Infinite).
+Options include `inf` (Infinite). There is **no `RetentionDays` in `MonitoringState`**, no
+`SetRetentionDays` hub method, and **no `RetentionPruner`** service yet.
+
+> **Not the same as Optimize DB (§4b).** The built optimizer *rolls up* old raw rows into summaries
+> and reclaims space — it never drops history. This retention setting is a **time-based hard delete**
+> (older than N days is gone). Keep them separate: the pruner deletes; the optimizer summarizes.
 
 - **Push the value to the backend:** add a Hub method (e.g. `SetRetentionDays(int days)` on
   `TelemetryHub`, `days <= 0` = infinite) or a POST endpoint; call it from `setRet`. Persist it in
@@ -336,92 +360,61 @@ const setRet = (v: string) => {
 
 ---
 
-## 4. Delete DB + Optimize DB (Settings buttons)
+## 4. Delete DB + Optimize DB (Settings buttons) — 🟡 backends DONE, frontend wiring left
 
-Both handlers are `TODO(logic)` in `settings.tsx` (`handleDeleteDb`, `handleOptimizeDb`); the confirm
-dialogs + warnings already exist.
+**Backends are built and registered** (`app.DeleteDb(); app.OptimizeDb();` in `Program.cs`). The
+endpoints differ from the earlier sketch — use the **real** ones below. What remains: the two Settings
+handlers still `TODO(logic)` in `pages/analyze/settings/settings.tsx` (`handleDeleteDb` line ~128,
+`handleOptimizeDb` line ~134), plus DB-page cache invalidation. Confirm dialogs already exist and are
+wired to these handlers.
 
-### 4a. Delete DB
-- **Backend:** `POST /api/db/reset` → `DELETE FROM CpuReadings/RamReadings/GpuReadings/
-  ProcessReadings` (and the ledger/rollup tables once they exist), then `VACUUM`. Optionally also
-  reset the Argus model (delete `artifacts/opsis_detector.joblib` or call the scorer to reload a
-  base model) — but that's a bigger call; the dialog already warns the model cold-starts.
-- **Frontend:** `handleDeleteDb` → `fetch(POST /api/db/reset)`; on success, the DB-page hooks will
-  re-fetch to zeros.
-- After a wipe, invalidate `DbStatsService`'s cache (or it'll serve stale counts for up to the TTL).
-
-**Code — endpoint:**
-
-```csharp
-app.MapPost("/api/db/reset", async (IDbContextFactory<OpsisDbContext> factory) =>
-{
-    await using var db = await factory.CreateDbContextAsync();
-    var conn = db.Database.GetDbConnection();
-    if (conn.State != ConnectionState.Open) await conn.OpenAsync();
-    foreach (var t in new[] { "CpuReadings", "RamReadings", "GpuReadings", "ProcessReadings" })
-    {
-        using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"DELETE FROM {t}";
-        await cmd.ExecuteNonQueryAsync();
-    }
-    using var vac = conn.CreateCommand(); vac.CommandText = "VACUUM"; await vac.ExecuteNonQueryAsync();
-    return Results.Ok();
-});
-```
+### 4a. Delete DB — ✅ backend / ⬜ frontend
+- **Backend (done):** `DELETE /api/database` (`TransportServices/DbEndpoint.cs`). In one transaction it
+  `ExecuteDelete`s all four readings tables **and** the derived summaries
+  (`Process/Cpu/Ram/GpuDailySummaries`, `DatabaseOptimizationDays`), resets
+  `DatabaseOptimizationStates(Id=1)` to `idle`, commits, then `VACUUM`s. Returns `{ deletedRows }`.
+  (Argus model reset is **not** done here — the dialog already warns the model cold-starts; wire that
+  later if wanted.)
+- **Frontend (todo):** point `handleDeleteDb` at it, then force the DB-page hooks to refetch.
 
 ```tsx
-// settings.tsx
-const handleDeleteDb = () => {
+// settings.tsx  (note: DELETE verb, /api/database)
+const handleDeleteDb = async () => {
     setShowDelete(false);
-    fetch("http://localhost:5000/api/db/reset", { method: "POST" }).catch(() => {});
+    await fetch("http://localhost:5000/api/database", { method: "DELETE" }).catch(() => {});
+    // DB page reads through DbStatsService's SWR cache — bust it or it shows stale counts up to the TTL.
 };
 ```
 
-### 4b. Optimize DB (rollup + reclaim)
-- **Backend:** `POST /api/db/optimize` → roll up rows older than a recent window into a
-  `DailyRollup` table (per-day avg/peak/count per resource), `DELETE` the rolled-up raw rows, then
-  `VACUUM`. Keep recent detail untouched (matches the amber dialog copy).
-- This **rollup infra is shared** with Analytics history / trends — build it once.
-- **Frontend:** `handleOptimizeDb` → `fetch(POST /api/db/optimize)`; refresh DB-page stats after.
-- Long-running on a big DB → consider running it in the background and returning immediately, or show
-  a progress/disabled state.
+- **Cache invalidation:** after a wipe, `DbStatsService` will keep serving the last snapshot for up to
+  its TTL. Add an `Invalidate()` on that service (clear the cached snapshot) and call it at the end of
+  the delete endpoint, or have the DB page hard-refetch on focus.
 
-**Code — sketch** (roll up rows older than a keep-window, then reclaim):
+### 4b. Optimize DB — ✅ backend / ⬜ frontend
+- **Backend (done):** `POST /api/database/optimize` (`DbEndpoint.OptimizeDb`) queues the
+  `DatabaseOptimizationService` — returns **202 Accepted** `{status:"queued"}`, or **409 Conflict** if
+  already queued/running. Poll `GET /api/database/optimize/status` for the live
+  `DatabaseOptimizationState` (`status`, `currentDay`, `daysProcessed`, `rowsDeleted`, `error`).
+- **What it does:** the tiered retention from §0 — folds raw rows older than 14 days into
+  `*DailySummaries`, sweeps anomaly rows older than 90 days, records each finished day in
+  `DatabaseOptimizationDays`. Runs on a background thread so the request returns immediately.
+- **Frontend (todo):** fire the POST, handle 202 vs 409, then poll the status endpoint to drive a
+  progress / disabled state on the button; refresh DB stats when it lands on `idle`/`completed`.
 
-```csharp
-app.MapPost("/api/db/optimize", async (IDbContextFactory<OpsisDbContext> factory) =>
-{
-    await using var db = await factory.CreateDbContextAsync();
-    var conn = db.Database.GetDbConnection();
-    if (conn.State != ConnectionState.Open) await conn.OpenAsync();
-
-    var keep = DateTime.UtcNow.AddDays(-7).ToString("yyyy-MM-dd HH:mm:ss.fffffff");
-
-    // 1) fold old raw rows into per-day summaries (create DailyRollup via SchemaEnsurer first)
-    using (var roll = conn.CreateCommand())
-    {
-        roll.CommandText = @"INSERT INTO DailyRollup (Resource, Day, Rows, AvgUsage, PeakUsage)
-            SELECT 'cpu', date(Timestamp), COUNT(*), AVG(Usage), MAX(Usage)
-            FROM CpuReadings WHERE Timestamp < $k GROUP BY date(Timestamp)";
-        var p = roll.CreateParameter(); p.ParameterName = "$k"; p.Value = keep; roll.Parameters.Add(p);
-        await roll.ExecuteNonQueryAsync();   // repeat per table
-    }
-
-    // 2) delete the rolled-up raw rows, 3) reclaim
-    using (var del = conn.CreateCommand())
-    {
-        del.CommandText = "DELETE FROM CpuReadings WHERE Timestamp < $k";
-        var p = del.CreateParameter(); p.ParameterName = "$k"; p.Value = keep; del.Parameters.Add(p);
-        await del.ExecuteNonQueryAsync();    // repeat per table
-    }
-    using var vac = conn.CreateCommand(); vac.CommandText = "VACUUM"; await vac.ExecuteNonQueryAsync();
-    return Results.Ok();
-});
+```tsx
+// settings.tsx
+const handleOptimizeDb = async () => {
+    setShowOptimize(false);
+    const res = await fetch("http://localhost:5000/api/database/optimize", { method: "POST" });
+    if (res.status === 409) return;   // already running — optionally surface a toast
+    // then poll GET /api/database/optimize/status until status === "idle"/"completed"
+    //   to drive a progress bar + disabled button, and refetch DB stats on completion.
+};
 ```
 
 ---
 
-## 5. Database storage toggle (top of Database page)
+## 5. Database storage toggle (top of Database page) — 🟡 frontend scaffold done, backend unwired
 
 **Frontend done (scaffold):** a toggle at the top of the Database page (`database.tsx`) with a badge
 that shows **"Storing · Argus On"** (blue) / **"Storing · Argus Off"** (red, from
@@ -454,7 +447,10 @@ const setStore = (on: boolean) => { setStoring(on); connection.invoke("SetDbStor
   Settings (`disabled`) and show it as "locked off" — there's nothing to retain. (Storage off also
   means the Argus with/without comparison stops gaining data.)
 
-## 6. Argus retraining indicator (Argus page)
+## 6. Argus retraining indicator (Argus page) — ⬜ NOT STARTED
+
+> `Services/RetrainScheduler.cs` exists (background service, persists `retrain_schedule.json`) but does
+> **not** expose an `IsRetraining` flag or broadcast one — that's the missing piece below.
 
 **Goal:** while Argus is retraining, show a "Retraining…" state on the Argus page and **lock the
 Argus on/off toggle** (can't flip Argus mid-retrain).
@@ -512,12 +508,23 @@ Show the countdown/last-retrain from the existing `useRetrainSchedule()` next to
 
 ---
 
-## Suggested order
+## Suggested order (updated — done items struck through)
 
-1. Analytics **1a** (drop/relabel line charts) — quick cleanup.
-2. Analytics **Bit 3** (maturity) — easy, satisfying.
-3. **Risk 2a** (live gauge + list) — near-free, big visible win.
-4. **Delete DB (4a)** + **retention (3)** — small, useful, self-contained.
-5. **Optimize DB (4b)** + rollup infra — shared with analytics history.
-6. Analytics **Bit 4** (action ledger) — unlocks KPIs/cumulative/breakdown/wins + Risk 2c.
-7. Analytics **Bit 5** (efficiency) + **Risk 2b** (trend/heatmap) — last, need more infra.
+- ~~Analytics **Bit 3** (maturity)~~ ✅ done
+- ~~**Delete DB (4a)** + **Optimize DB (4b)** backends~~ ✅ done (incl. tiered rollup infra)
+
+Next up:
+
+1. **Wire the Settings buttons (§4)** — `handleDeleteDb` → `DELETE /api/database`, `handleOptimizeDb`
+   → `POST /api/database/optimize` + status polling. Backends already exist; near-free win.
+2. **Risk 2a** (live gauge + list) — frontend-only off telemetry; big visible win.
+3. Analytics **1a** (drop/relabel the misleading comparison line charts) — quick cleanup.
+4. **Telemetry retention (§3)** — `RetentionPruner` + `SetRetentionDays` (hard-delete, distinct from
+   the optimizer's rollup) + persist retention server-side.
+5. **DB storage toggle backend (§5)** — `StorageEnabled` on `MonitoringState`, gate `StorageService`
+   writes, `SetDbStorageEnabled` hub method; lock the retention `<Select>` when storage is off.
+6. Analytics **Bit 4** (action ledger) — the big lift; unlocks KPIs / cumulative / breakdown / wins
+   **and** Risk 2c (neutralized threats).
+7. **Argus retraining indicator (§6)** — surface `IsRetraining` from `RetrainScheduler`, lock the
+   Argus toggle while retraining.
+8. Analytics **Bit 5** (efficiency) + **Risk 2b** (trend/heatmap) — last, need more collectors/infra.

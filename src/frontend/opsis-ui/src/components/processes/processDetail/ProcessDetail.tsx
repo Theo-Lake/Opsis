@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { ProcessEntry } from "../../general/processTable/ProcessTable";
 import "./ProcessDetail.css";
+import i18n from "../../../i18n";
 import { useProcessActions, type BackendPriority } from "../../../hooks/useProcess";
 import ConfirmDialog from "../../general/confirmDialog/ConfirmDialog";
 
@@ -29,6 +30,16 @@ const PRIORITY_OPTIONS: { value: BackendPriority; label: string }[] = [
 	{ value: "High",        label: "High" },
 	{ value: "RealTime",    label: "Real Time" },
 ];
+
+function priorityLabel(label: string) {
+	if (label === "Idle") return i18n.t("common.idle");
+	if (label === "Below Normal") return i18n.t("monitor.processes.priorities.below");
+	if (label === "Normal") return i18n.t("common.normal");
+	if (label === "Above Normal") return i18n.t("monitor.processes.priorities.above");
+	if (label === "High") return i18n.t("common.high");
+	if (label === "Real Time") return i18n.t("monitor.processes.priorities.realtime");
+	return label;
+}
 
 // Module-scoped so a pending priority change survives the detail popup being closed and reopened.
 const pendingPriorityByPid = new Map<number, string>();
@@ -156,14 +167,14 @@ export default function ProcessDetail({
 							<ShieldAlert size={16} color="#ef4444" />
 						)}
 						<span style={{ color: nameColor }}>{p.name}</span>
-						<span className="pd-title-tag">— selected</span>
+						<span className="pd-title-tag">{i18n.t("monitor.processes.selected")}</span>
 					</div>
 					<div className="pd-subtitle">
 						PID {p.pid}
 						{p.parentName && (
 							<>
 								{" "}
-								· parent:{" "}
+								· {i18n.t("monitor.processes.parent")}:{" "}
 								<span className="pd-parent">
 									{p.parentName} ({p.parentPid})
 								</span>
@@ -175,42 +186,42 @@ export default function ProcessDetail({
 				{/* Info grid */}
 				<div className="pd-grid">
 					<div className="pd-section">
-						<div className="pd-section-label">METRICS</div>
-						<InfoRow label="CPU usage" value={`${p.cpu}%`} />
-						<InfoRow label="RAM usage" value={p.ram} />
-						<InfoRow label="Priority" value={p.priority} />
+						<div className="pd-section-label">{i18n.t("monitor.processes.metrics")}</div>
+						<InfoRow label={i18n.t("monitor.processes.cpuUsage")} value={`${p.cpu}%`} />
+						<InfoRow label={i18n.t("monitor.processes.ramUsage")} value={p.ram} />
+						<InfoRow label={i18n.t("monitor.processes.priority")} value={p.priority} />
 					</div>
 					<div className="pd-section">
-						<div className="pd-section-label">IDENTITY</div>
+						<div className="pd-section-label">{i18n.t("monitor.processes.identity")}</div>
 						<InfoRow
-							label="Signed"
-							value={p.isSigned ? "Yes" : "No"}
+							label={i18n.t("monitor.processes.signed")}
+							value={p.isSigned ? i18n.t("monitor.processes.yes") : i18n.t("monitor.processes.no")}
 							valueColor={signedColor}
 						/>
 						<InfoRow
-							label="Parent"
+							label={i18n.t("monitor.processes.parent")}
 							value={p.parentName || "—"}
 							valueColor="#7aa9ff"
 						/>
 						<InfoRow
-							label="Parent PID"
+							label={i18n.t("monitor.processes.parentPid")}
 							value={p.parentPid ?? "—"}
 						/>
 					</div>
 					<div className="pd-section">
-						<div className="pd-section-label">STATUS</div>
+						<div className="pd-section-label">{i18n.t("monitor.processes.status")}</div>
 						<InfoRow
-							label="Suspicious"
-							value={p.isSuspicious ? "Yes" : "No"}
+							label={i18n.t("monitor.processes.suspicious")}
+							value={p.isSuspicious ? i18n.t("monitor.processes.yes") : i18n.t("monitor.processes.no")}
 							valueColor={suspiciousColor}
 						/>
 						<InfoRow
-							label="Suspended"
-							value={isSuspended ? "Yes" : "No"}
+							label={i18n.t("monitor.processes.suspended")}
+							value={isSuspended ? i18n.t("monitor.processes.yes") : i18n.t("monitor.processes.no")}
 							valueColor={isSuspended ? "#f59e0b" : "#22c55e"}
 						/>
 						<InfoRow
-							label="GPU usage"
+							label={i18n.t("monitor.processes.gpuUsage")}
 							value={`${p.gpuUsage ?? 0}%`}
 						/>
 					</div>
@@ -229,7 +240,7 @@ export default function ProcessDetail({
 						className="pd-btn pd-btn-kill"
 						onClick={() => setConfirmAction("kill")}
 					>
-						<Skull size={13} /> Kill process
+						<Skull size={13} /> {i18n.t("monitor.processes.kill")}
 					</button>
 					{isSuspended ? (
 						<button
@@ -240,14 +251,14 @@ export default function ProcessDetail({
 								setIsSuspended(false);
 							}}
 						>
-							<Play size={13} /> Resume
+							<Play size={13} /> {i18n.t("monitor.processes.resume")}
 						</button>
 					) : (
 						<button
 							className="pd-btn pd-btn-warn"
 							onClick={() => setConfirmAction("suspend")}
 						>
-							<Pause size={13} /> Suspend
+							<Pause size={13} /> {i18n.t("monitor.processes.suspend")}
 						</button>
 					)}
 					<div className="pd-priority-dropdown" ref={priorityMenuRef}>
@@ -257,9 +268,9 @@ export default function ProcessDetail({
 							onClick={() => setPriorityMenuOpen(o => !o)}
 						>
 							{pendingPriority !== null ? (
-								<><span className="pd-spinner" /> Setting priority…</>
+								<><span className="pd-spinner" /> {i18n.t("monitor.processes.settingPriority")}</>
 							) : (
-								<><ArrowDown size={13} /> Set priority</>
+								<><ArrowDown size={13} /> {i18n.t("monitor.processes.setPriority")}</>
 							)}
 						</button>
 						{priorityMenuOpen && (
@@ -287,7 +298,7 @@ export default function ProcessDetail({
 											}
 										}}
 									>
-										{o.label}
+									{priorityLabel(o.label)}
 									</button>
 								))}
 							</div>
@@ -297,13 +308,13 @@ export default function ProcessDetail({
 						className="pd-btn pd-btn-success"
 						onClick={() => restorePriority(p.pid)}
 					>
-						<RefreshCw size={13} /> Restore priority
+						<RefreshCw size={13} /> {i18n.t("monitor.processes.restorePriority")}
 					</button>
 					<button
 						className="pd-btn"
 						onClick={() => openLocation(p.pid)}
 					>
-						<FolderOpen size={13} /> Open location
+						<FolderOpen size={13} /> {i18n.t("monitor.processes.openLocation")}
 					</button>
 					<button
 						className={`pd-btn${pathCopied ? " pd-btn-success" : ""}`}
@@ -315,7 +326,7 @@ export default function ProcessDetail({
 						}}
 					>
 						{pathCopied ? <Check size={13} /> : <Copy size={13} />}
-						{pathCopied ? "Copied!" : "Copy path"}
+						{pathCopied ? i18n.t("monitor.processes.copied") : i18n.t("monitor.processes.copyPath")}
 					</button>
 				</div>
 			</div>

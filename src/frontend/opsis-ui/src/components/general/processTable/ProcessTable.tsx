@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
 import "./ProcessTable.css";
+import i18n from "../../../i18n";
 
 export type SortCol = "pid" | "cpu" | "ram" | "priority" | "risk" | "gpu";
 
@@ -184,21 +185,21 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 
 	const header = (
 		<div className="process-table-header">
-			<span>PROCESS</span>
+			<span>{i18n.t("common.process")}</span>
 			<SortHeader col="pid"      label="PID"      />
 			{mode === "gpu" ? (
 				<>
 					<SortHeader col="gpu"      label="GPU"      />
-					<SortHeader col="priority" label="PRIORITY" />
+					<SortHeader col="priority" label={i18n.t("monitor.processes.priority")} />
 				</>
 			) : (
 				<>
 					<SortHeader col="cpu"      label="CPU"      />
 					<SortHeader col="ram"      label="RAM"      />
-					<SortHeader col="priority" label="PRIORITY" />
+					<SortHeader col="priority" label={i18n.t("monitor.processes.priority")} />
 				</>
 			)}
-			<SortHeader col="risk" label="RISK" />
+			<SortHeader col="risk" label={i18n.t("monitor.processes.risk")} />
 		</div>
 	);
 
@@ -210,11 +211,11 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 				{header}
 				<div className="process-table-nodata">
 					{loading ? (
-						<><span className="process-table-spinner" /><span>Collecting cache...</span></>
+						<><span className="process-table-spinner" /><span>{i18n.t("monitor.processes.checking")}</span></>
 					) : (
 						<div className="process-table-nodata-text">
-							<span>No data yet</span>
-							<span className="process-table-nodata-hint">It may take a couple seconds for new processes to show up.</span>
+							<span>{i18n.t("common.noDataYet")}</span>
+							<span className="process-table-nodata-hint">{i18n.t("monitor.processes.wait")}</span>
 						</div>
 					)}
 				</div>

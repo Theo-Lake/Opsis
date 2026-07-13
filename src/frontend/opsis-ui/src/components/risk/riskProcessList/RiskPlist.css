@@ -10,7 +10,9 @@
   --accent-blue: #60a5fa;
 }
 
-.process-card {
+/* All classes here are risk-proc-prefixed: generic names like .process-row leaked into the
+   global bundle and overrode the main ProcessTable's grid rows (display: flex won the cascade). */
+.risk-proc-card {
   background: var(--card);
   border: 1px solid var(--card-border);
   border-radius: 16px;
@@ -18,14 +20,14 @@
   max-width: 600px;
 }
 
-.process-header {
+.risk-proc-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 16px;
 }
 
-.process-title {
+.risk-proc-title {
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.05em;
@@ -36,7 +38,6 @@
   gap: 8px;
 }
 
-/* risk-prefixed so it doesn't collide with the TopBar's .live-dot. */
 .risk-live-dot {
   width: 6px;
   height: 6px;
@@ -60,7 +61,7 @@
   color: var(--accent-red);
 }
 
-.process-row {
+.risk-proc-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -68,17 +69,17 @@
   border-bottom: 1px solid var(--card-border);
 }
 
-.process-row:last-child {
+.risk-proc-row:last-child {
   border-bottom: none;
 }
 
-.process-info {
+.risk-proc-info {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.process-icon {
+.risk-proc-icon {
   width: 36px;
   height: 36px;
   border-radius: 10px;
@@ -104,14 +105,13 @@
   color: var(--accent-blue);
 }
 
-/* risk-prefixed so they don't collide with the general ProcessTable's .process-name/.process-risk. */
 .risk-proc-name {
   font-weight: 600;
   font-size: 14px;
   color: var(--text-primary);
 }
 
-.process-meta {
+.risk-proc-meta {
   font-size: 12px;
   color: var(--text-muted);
   margin-top: 2px;

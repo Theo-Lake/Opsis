@@ -24,6 +24,15 @@
 	margin: 6px 0;
 }
 
+.stat-card-body {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 2px;
+	min-height: 0;
+}
+
 .stat-card-value {
 	font-family: 'Poppins', sans-serif;
 	font-size: 28px;

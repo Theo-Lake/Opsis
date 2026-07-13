@@ -1,4 +1,5 @@
 import "./VramCard.css";
+import { useTranslation } from "react-i18next";
 
 interface VramCardProps {
 	used?: number;
@@ -8,6 +9,7 @@ interface VramCardProps {
 }
 
 export default function VramCard({ used, total, pct, pressure }: VramCardProps) {
+	const { t } = useTranslation();
 	const hasData = used != null && total != null && pct != null;
 	const safePct = Math.min(100, Math.max(0, pct ?? 0));
 
@@ -18,7 +20,7 @@ export default function VramCard({ used, total, pct, pressure }: VramCardProps) 
 
 	return (
 		<div className="vram-card">
-			<span className="vram-card-title">VRAM USAGE</span>
+			<span className="vram-card-title">{t("monitor.gpu.vram")}</span>
 			<hr className="vram-card-divider" />
 
 			{hasData ? (
@@ -43,12 +45,12 @@ export default function VramCard({ used, total, pct, pressure }: VramCardProps) 
 					{pressure && (
 						<div className="vram-pressure-warn">
 							<span className="vram-pressure-icon">⚠</span>
-							<span>VRAM pressure high — texture streaming may stutter</span>
+							<span>{t("monitor.gpu.pressure")}</span>
 						</div>
 					)}
 				</>
 			) : (
-				<span className="vram-card-nodata">no data</span>
+				<span className="vram-card-nodata">{t("common.noData")}</span>
 			)}
 		</div>
 	);

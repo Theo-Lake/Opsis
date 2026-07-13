@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import "./Tgraph.css";
+import { useTranslation } from "react-i18next";
 
 // ─── Types ─────────────────────────────────────────────────────────
 
@@ -100,6 +101,7 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 	timeRange,
 	onTimeChange,
 }) => {
+	const { t } = useTranslation();
 	const { title, color, glowColor, unit, data } = config;
 
 	const slicedData = useMemo(() => {
@@ -148,14 +150,14 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 							onClick={() => onTimeChange(range)}
 							className={`trend-tab ${timeRange === range ? "trend-tab--active" : ""}`}
 						>
-							{range}
+							{t(`database.ranges.${range}`)}
 						</button>
 					))}
 				</div>
 			</div>
 
 			{!hasData ? (
-				<div className="trend-empty">No data yet</div>
+				<div className="trend-empty">{t("database.noData")}</div>
 			) : (
 			<div className="trend-plot">
 				{/* Y-axis: max at top, min at bottom. */}

@@ -5,6 +5,7 @@ import ProcessTable, { type ProcessEntry, type Priority, type SortCol } from "..
 import ProcessDetail from "../../../components/processes/processDetail/ProcessDetail";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./processes.css";
+import { useTranslation } from "react-i18next";
 
 type QuickFilter = "suspicious" | "unsigned" | "noparent";
 type FilterKey = QuickFilter | Priority;
@@ -46,6 +47,7 @@ function riskLevel(score: number): "Low" | "Med" | "High" {
 }
 
 export default function Processes() {
+	const { t } = useTranslation();
 	const { telemetry } = useTelemetry();
 	const [query, setQuery]       = useState("");
 	const [filters, setFilters]   = useState<Set<FilterKey>>(new Set());
@@ -170,7 +172,7 @@ export default function Processes() {
 					<Search size={15} className="process-search-icon" />
 					<input
 						className="process-search-input"
-						placeholder="Search by name, PID, or path..."
+						placeholder={t("monitor.processes.search")}
 						value={query}
 						onChange={e => setQuery(e.target.value)}
 					/>

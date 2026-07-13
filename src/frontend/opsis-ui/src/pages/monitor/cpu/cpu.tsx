@@ -7,6 +7,7 @@ import PerCoreChart, {
 import PerCoreLoad from "../../../components/cpu/perCoreLoad/PerCoreLoad";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./cpu.css";
+import { useTranslation } from "react-i18next";
 
 interface CpuStats {
 	avg1hr: number | null;
@@ -27,6 +28,7 @@ function formatPeakTime(iso: string | null | undefined) {
 let cpuUsageHistory: CoreSnapshot[] = [];
 
 export default function CPU() {
+	const { t } = useTranslation();
 	const { telemetry } = useTelemetry();
 
 	const historyRef = useRef<CoreSnapshot[]>(cpuUsageHistory);
@@ -72,7 +74,7 @@ export default function CPU() {
 			<div className="cpu-page">
 				<div className="stat-row">
 					<StatCard
-						title="CURRENT LOAD"
+						title={t("monitor.cpu.current")}
 						value={telemetry ? `${usage.toFixed(0)}%` : undefined}
 						subtitle={
 							telemetry ? `${processorName ?? "CPU"}` : undefined
@@ -80,7 +82,7 @@ export default function CPU() {
 						color={loadColor(usage)}
 					/>
 					<StatCard
-						title="AVG"
+						title={t("monitor.cpu.average")}
 						value={
 							avg1hr != null ? `${avg1hr.toFixed(0)}%` : undefined
 						}
@@ -88,13 +90,13 @@ export default function CPU() {
 						color="#cbd5e1"
 					/>
 					<StatCard
-						title="PEAK TODAY"
+						title={t("monitor.cpu.peak")}
 						value={peak != null ? `${peak.toFixed(0)}%` : undefined}
 						subtitle={formatPeakTime(stats?.peakTimestamp)}
 						color="#fbbf24"
 					/>
 					<StatCard
-						title="THREADS"
+						title={t("monitor.cpu.threads")}
 						value={
 							telemetry && cores.length
 								? `${cores.length}`

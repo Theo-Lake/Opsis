@@ -10,6 +10,7 @@ import { useTelemetry } from "../../../context/TelemetryContext";
 import ConfirmDialog from "../../../components/general/confirmDialog/ConfirmDialog";
 import { Database as DatabaseIcon, Lock } from "lucide-react";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 
 // Presentation config per table (labels, formats, accent). The row DATA comes from the backend
 // (/api/history/*), keyed by the camelCased entity fields - so column keys are camelCase too.
@@ -96,6 +97,7 @@ function formatBytes(b: number): string {
 }
 
 export default function Database() {
+	const { t } = useTranslation();
 	const [activeTable, setActiveTable] = useState("CpuReadings");
 	// TODO(logic): gate StorageService writes on this (a hub method e.g. SetDbStorageEnabled) and,
 	// when off, lock the Telemetry retention option in Settings (nothing is being stored). The
@@ -121,17 +123,20 @@ export default function Database() {
 		name,
 		rowCount: statByName.get(name)?.rowCount ?? 0,
 		accentColor: TABLE_COLUMNS[name].accentColor,
-		columns: TABLE_COLUMNS[name].columns,
+		columns: TABLE_COLUMNS[name].columns.map((column) => ({
+			...column,
+			label: column.key === "id" ? column.label : t(`database.columns.${column.key}`, { defaultValue: column.label }),
+		})),
 	}));
 
 	const shareData = TABLE_ORDER.map((name) => {
-		const t = statByName.get(name);
+		const tableStat = statByName.get(name);
 		return {
-			resource: RESOURCE[name].label,
+			resource: name === "ProcessReadings" ? t("database.process") : RESOURCE[name].label,
 			color: RESOURCE[name].color,
-			percentage: t?.percentage, // undefined until loaded -> no-data ring
-			rows: t ? formatCount(t.rowCount) : undefined,
-			storage: t ? formatBytes(t.storageBytes) : undefined,
+			percentage: tableStat?.percentage, // undefined until loaded -> no-data ring
+			rows: tableStat ? formatCount(tableStat.rowCount) : undefined,
+			storage: tableStat ? formatBytes(tableStat.storageBytes) : undefined,
 		};
 	});
 
@@ -139,27 +144,27 @@ export default function Database() {
 		<AppLayout title="Database">
 			<div className="database-page">
 				<div className="db-header">
-					<span className="db-section-title">Database Overview</span>
+					<span className="db-section-title">{t("database.overview")}</span>
 
 					<div className={`db-storage ${storageState}`}>
 						<div className="db-store-text">
 							<span className="db-store-label">
-								DATABASE STORAGE
+								{t("database.storageLabel")}
 							</span>
 							<span className="db-store-status">
 								{storageState === "off" ? (
-									"Storage off"
+									t("database.storageOff")
 								) : storageState === "no-signal" ? (
-									"No signal"
+									t("database.noSignal")
 								) : (
 									<>
-										Storing ·{" "}
+										{t("database.storing")} ·{" "}
 										<span
 											className={
 												argusEnabled ? "" : "db-argus-off"
 											}
 										>
-											Argus {argusEnabled ? "On" : "Off"}
+											Argus {argusEnabled ? t("database.on") : t("database.off")}
 										</span>
 									</>
 								)}
@@ -173,8 +178,8 @@ export default function Database() {
 							disabled={storageState === "no-signal"}
 							title={
 								storing
-									? "Turn database storage off"
-									: "Turn database storage on"
+									? t("database.turnOffTitle")
+									: t("database.turnOnTitle")
 							}
 						>
 							{storing ? (
@@ -188,22 +193,22 @@ export default function Database() {
 
 				<div className="stat-row">
 					<StatCard
-						title="Total Records Stored"
+						title={t("database.stats.total")}
 						value={stats ? formatCount(stats.totalRecords) : undefined}
 						color="#3b82f6"
 					/>
 					<StatCard
-						title="Rows Saved (Last Hour)"
+						title={t("database.stats.lastHourRows")}
 						value={stats ? formatCount(stats.rowsLastHour) : undefined}
 						color="#2dd36f"
 					/>
 					<StatCard
-						title="Storage Last Hour"
+						title={t("database.stats.lastHourStorage")}
 						value={stats ? formatBytes(stats.storageLastHourBytes) : undefined}
 						color="#a855f7"
 					/>
 					<StatCard
-						title="Database Size"
+						title={t("database.stats.size")}
 						value={stats ? formatBytes(stats.sizeBytes) : undefined}
 						color="#2dd4bf"
 					/>
@@ -213,7 +218,7 @@ export default function Database() {
 				<div className="chart-row">
 					<TGraph
 						storageTrend={{
-							title: "Storage Growth Over Time",
+							title: t("database.growth"),
 							color: "#a855f7",
 							glowColor: "rgba(168,85,247,0.2)",
 							unit: "MB",
@@ -240,25 +245,9 @@ export default function Database() {
 			{showStorageOff && (
 				<ConfirmDialog
 					tone="warning"
-					title="Turn off database storage?"
-					message={
-						<>
-							Opsis will stop saving telemetry to disk. Live
-							optimisation keeps running, but{" "}
-							<strong>
-								Argus can no longer retrain on fresh data
-							</strong>{" "}
-							— so its accuracy gradually drifts as your apps and
-							usage change, and it stops improving. You'll also stop
-							building{" "}
-							<strong>
-								Analytics history and the with/without comparison
-								baseline
-							</strong>
-							. You can turn it back on anytime.
-						</>
-					}
-					confirmLabel="Turn off storage"
+					title={t("database.dialog.title")}
+					message={t("database.dialog.message")}
+					confirmLabel={t("database.dialog.confirm")}
 					onConfirm={() => {
 						setShowStorageOff(false);
 						setStoring(false);

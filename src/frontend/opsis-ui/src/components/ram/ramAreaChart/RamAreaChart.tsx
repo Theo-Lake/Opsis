@@ -7,6 +7,7 @@ import {
 	ResponsiveContainer,
 } from "recharts";
 import "./RamAreaChart.css";
+import i18n from "../../../i18n";
 
 export interface RamSnapshot {
 	time: number;
@@ -35,7 +36,7 @@ export default function RamAreaChart({
 	return (
 		<div className="ram-area-chart">
 			<div className="ram-area-chart-header">
-				<span className="ram-area-chart-title">Memory usage</span>
+				<span className="ram-area-chart-title">{i18n.t("monitor.ram.memoryUsage")}</span>
 			</div>
 
 			{hasData ? (
@@ -115,7 +116,7 @@ export default function RamAreaChart({
 					</ResponsiveContainer>
 				</div>
 			) : (
-				<div className="ram-area-chart-nodata">no data</div>
+				<div className="ram-area-chart-nodata">{i18n.t("common.noData")}</div>
 			)}
 		</div>
 	);

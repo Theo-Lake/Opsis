@@ -1,16 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { useTelemetry } from "../../../context/TelemetryContext";
+import type { SystemActivity } from "../../../context/MonitoringContext";
 import "./TopBar.css";
+import { useTranslation } from "react-i18next";
 
 interface TopBarProps {
 	title:    string;
 	paused:   boolean;
+	activity: SystemActivity;
 	onToggle: () => void;
 }
 
-export default function TopBar({ title, paused, onToggle }: TopBarProps) {
+export default function TopBar({ title, paused, activity, onToggle }: TopBarProps) {
+	const { t } = useTranslation();
 	const { lastUpdated, status } = useTelemetry();
+
+	// A heavy backend op (DB delete/optimize, retrain) overrides paused/offline on the pill.
+	const busy = activity !== "idle";
+	const busyLabel =
+		activity === "deleting"
+			? t("shell.status.deletingDb")
+			: activity === "optimizing"
+				? t("shell.status.optimizingDb")
+				: t("shell.status.retraining");
 	const [stoppedSec, setStoppedSec] = useState(0);
 	const [agoSec, setAgoSec]         = useState(0);
 	const pauseRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -38,30 +51,35 @@ export default function TopBar({ title, paused, onToggle }: TopBarProps) {
 		return () => { if (agoRef.current) clearInterval(agoRef.current); };
 	}, [lastUpdated]);
 
-	const agoLabel = agoSec === 0 ? "just now" : agoSec < 60 ? `${agoSec}s ago` : `${Math.floor(agoSec / 60)}m ago`;
+	const agoLabel = agoSec === 0
+		? t("shell.status.justNow")
+		: agoSec < 60
+			? t("shell.status.secondsAgo", { count: agoSec })
+			: t("shell.status.minutesAgo", { count: Math.floor(agoSec / 60) });
 
 	return (
 		<div className="topbar">
-			<h1 className="topbar-title">{title}</h1>
+			<h1 className="topbar-title">{t(`shell.nav.${title.toLowerCase()}`, { defaultValue: title })}</h1>
 
 			<div className="topbar-right">
-				<div className={`live-pill${paused ? " paused" : status !== "connected" ? " offline" : ""}`}>
+				<div className={`live-pill${busy ? ` ${activity}` : paused ? " paused" : status !== "connected" ? " offline" : ""}`}>
 					<span className="live-dot" />
 					<span className="live-label">
-						{paused ? "Paused" : status !== "connected" ? "Offline" : "Live"}
+						{busy ? busyLabel : paused ? t("shell.status.paused") : status !== "connected" ? t("shell.status.offline") : t("shell.status.live")}
 					</span>
 					<span className="live-divider">|</span>
 					<span className="live-ago">
-						{paused ? `stopped ${stoppedSec}s ago` : status !== "connected" ? "no signal" : lastUpdated ? agoLabel : "—"}
+						{busy ? t("shell.status.pleaseWait") : paused ? t("shell.status.stopped", { count: stoppedSec }) : status !== "connected" ? t("shell.status.noSignal") : lastUpdated ? agoLabel : "—"}
 					</span>
 				</div>
 
 				<button
 					className={`pause-btn${paused ? " resume" : ""}`}
 					onClick={onToggle}
+					disabled={busy}
 				>
 					{paused ? <Play size={13} strokeWidth={2} /> : <Pause size={13} strokeWidth={2} />}
-					{paused ? "Resume" : "Pause"}
+					{paused ? t("shell.status.resume") : t("shell.status.pause")}
 				</button>
 			</div>
 		</div>

@@ -1,5 +1,6 @@
 import React from "react";
 import "./RiskHeatMap.css";
+import { useTranslation } from "react-i18next";
 
 // ─── Color mapping for each intensity level ───
 // Values: 0 = none, 1 = low, 2 = medium, 3 = high, 4 = critical
@@ -25,6 +26,7 @@ interface HeatmapProps {
 
 // TODO(logic): pass 28 daily risk-activity intensities (0=none .. 4=critical). No data = empty state.
 const Heatmap: React.FC<HeatmapProps> = ({ data = [] }) => {
+	const { t } = useTranslation();
 	const hasData = data.length > 0;
 
 	return (
@@ -33,9 +35,9 @@ const Heatmap: React.FC<HeatmapProps> = ({ data = [] }) => {
 			<div className="heatmap-header">
 				<div className="heatmap-title">
 					<span className="risk-live-dot" />
-					Risk Activity Heatmap
+					{t("risk.activity")}
 				</div>
-				<span className="heatmap-subtitle">Last 4 weeks</span>
+				<span className="heatmap-subtitle">{t("risk.lastWeeks")}</span>
 			</div>
 
 			{/* Grid */}
@@ -51,18 +53,18 @@ const Heatmap: React.FC<HeatmapProps> = ({ data = [] }) => {
 					))}
 				</div>
 			) : (
-				<div className="risk-empty">No activity data yet</div>
+				<div className="risk-empty">{t("risk.noActivity")}</div>
 			)}
 
 			{/* Legend */}
 			<div className="heat-legend">
-				<span>Low</span>
+				<span>{t("common.low")}</span>
 				<div className="heat-scale">
 					{LEGEND_SCALE.map((color, i) => (
 						<span key={i} style={{ background: color }} />
 					))}
 				</div>
-				<span>Critical</span>
+				<span>{t("common.critical")}</span>
 			</div>
 		</div>
 	);

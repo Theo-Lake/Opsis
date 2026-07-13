@@ -12,6 +12,7 @@ import ProcessTable, {
 } from "../../../components/general/processTable/ProcessTable";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./overview.css";
+import { useTranslation } from "react-i18next";
 
 function formatRam(mb: number): string {
 	return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
@@ -46,6 +47,7 @@ function mapRisk(score: number): RiskLevel {
 let overviewCpuHistory: CoreSnapshot[] = [];
 
 export default function Overview() {
+	const { t } = useTranslation();
 	const { telemetry } = useTelemetry();
 
 	const historyRef = useRef<CoreSnapshot[]>(overviewCpuHistory);
@@ -138,7 +140,7 @@ export default function Overview() {
 					}
 				/>
 				<StatCard
-					title="PROCESSES"
+					title={t("common.processes")}
 					value={telemetry ? `${processCount}` : undefined}
 					subtitle={
 						telemetry

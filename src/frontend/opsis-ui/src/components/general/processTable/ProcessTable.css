@@ -223,7 +223,9 @@
 .cpu-pct {
 	color: rgba(255, 255, 255, 0.5);
 	font-size: 12px;
-	min-width: 28px;
+	min-width: 34px;      /* fits 3-digit values (e.g. 109%) without shifting layout */
+	text-align: right;
+	font-variant-numeric: tabular-nums;
 }
 
 .process-ram {

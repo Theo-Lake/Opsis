@@ -17,42 +17,44 @@ import {
 } from "lucide-react";
 import { useModes } from "../../../context/ModesContext";
 import type { Mode } from "../../priorities/modes/modes";
+import { useTranslation } from "react-i18next";
 import "./Sidebar.css";
 
 const NAV = [
 	{
-		section: "MONITOR",
+		section: "monitor",
 		items: [
-			{ icon: LayoutDashboard, label: "Overview", path: "/overview" },
-			{ icon: Cpu, label: "CPU", path: "/cpu" },
-			{ icon: MemoryStick, label: "RAM", path: "/ram" },
-			{ icon: Activity, label: "Processes", path: "/processes" },
-			{ icon: Monitor, label: "GPU", path: "/gpu" },
+			{ icon: LayoutDashboard, label: "overview", path: "/overview" },
+			{ icon: Cpu, label: "cpu", path: "/cpu" },
+			{ icon: MemoryStick, label: "ram", path: "/ram" },
+			{ icon: Activity, label: "processes", path: "/processes" },
+			{ icon: Monitor, label: "gpu", path: "/gpu" },
 		],
 	},
 	{
-		section: "OPTIMISE",
+		section: "optimise",
 		items: [
 			{
 				icon: SlidersHorizontal,
-				label: "Priorities",
+				label: "priorities",
 				path: "/priorities",
 			},
-			{ icon: Brain, label: "Argus", path: "/argus" },
+			{ icon: Brain, label: "argus", path: "/argus" },
 		],
 	},
 	{
-		section: "ANALYSE",
+		section: "analyse",
 		items: [
-			{ icon: BarChart2, label: "Analytics", path: "/analytics" },
-			{ icon: Database, label: "Database", path: "/database" },
-			{ icon: Shield, label: "Risk", path: "/risk" },
-			{ icon: Settings, label: "Settings", path: "/settings" },
+			{ icon: BarChart2, label: "analytics", path: "/analytics" },
+			{ icon: Database, label: "database", path: "/database" },
+			{ icon: Shield, label: "risk", path: "/risk" },
+			{ icon: Settings, label: "settings", path: "/settings" },
 		],
 	},
 ];
 
 export default function Sidebar() {
+	const { t } = useTranslation();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const { modes, activeMode, activate } = useModes();
@@ -80,7 +82,7 @@ export default function Sidebar() {
 			<nav className="sidebar-nav">
 				{NAV.map(({ section, items }) => (
 					<div key={section} className="nav-section">
-						<span className="nav-section-label">{section}</span>
+						<span className="nav-section-label">{t(`shell.sections.${section}`)}</span>
 						{items.map(({ icon: Icon, label, path }) => (
 							<button
 								key={path}
@@ -89,7 +91,7 @@ export default function Sidebar() {
 							>
 								<span className="nav-item-inner">
 									<Icon size={16} strokeWidth={1.8} />
-									<span>{label}</span>
+									<span>{t(`shell.nav.${label}`)}</span>
 								</span>
 							</button>
 						))}
@@ -100,14 +102,14 @@ export default function Sidebar() {
 			<div className="mode-switch" ref={switchRef}>
 				{menuOpen && (
 					<div className="mode-menu">
-						<span className="mode-menu-label">SWITCH MODE</span>
+						<span className="mode-menu-label">{t("shell.modes.title")}</span>
 
 						<button
 							className={`mode-option${activeMode === null ? " active" : ""}`}
 							onClick={() => choose(null)}
 						>
 							<span className="mode-option-emoji">✋</span>
-							<span className="mode-option-name">Off — Manual</span>
+							<span className="mode-option-name">{t("shell.modes.manual")}</span>
 							{activeMode === null && <Check size={13} strokeWidth={2.4} />}
 						</button>
 
@@ -124,7 +126,7 @@ export default function Sidebar() {
 						))}
 
 						{modes.length === 0 && (
-							<span className="mode-menu-empty">No saved modes yet.</span>
+							<span className="mode-menu-empty">{t("shell.modes.empty")}</span>
 						)}
 
 						<button
@@ -134,7 +136,7 @@ export default function Sidebar() {
 								navigate("/priorities");
 							}}
 						>
-							<SlidersHorizontal size={13} strokeWidth={1.8} /> Manage modes
+							<SlidersHorizontal size={13} strokeWidth={1.8} /> {t("shell.modes.manage")}
 						</button>
 					</div>
 				)}
@@ -155,7 +157,7 @@ export default function Sidebar() {
 							/>
 						)}
 						<span className="mode-toggle-text">
-							{activeMode ? activeMode.name : "Modes"}
+							{activeMode ? activeMode.name : t("shell.modes.button")}
 						</span>
 						<ChevronUp size={14} strokeWidth={2} className="mode-toggle-chevron" />
 					</span>

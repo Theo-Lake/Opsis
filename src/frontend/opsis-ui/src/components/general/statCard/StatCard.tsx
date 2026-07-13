@@ -1,4 +1,5 @@
 import "./StatCard.css";
+import { useTranslation } from "react-i18next";
 
 interface StatCardProps {
 	title:     string;
@@ -8,22 +9,27 @@ interface StatCardProps {
 }
 
 export default function StatCard({ title, value, subtitle, color }: StatCardProps) {
+	const { t } = useTranslation();
 	return (
 		<div className="stat-card">
 			<span className="stat-card-title">{title}</span>
 			<hr className="stat-card-divider" />
-			{value ? (
-				<>
-					<span className="stat-card-value" style={{ color: color ?? "#ffffff" }}>
-						{value}
-					</span>
-					{subtitle && (
-						<span className="stat-card-subtitle">{subtitle}</span>
-					)}
-				</>
-			) : (
-				<span className="stat-card-nodata">no data</span>
-			)}
+			{/* Body fills the remaining height and centers the value, so cards of different
+			    heights in a row (e.g. next to the taller gauge) keep their big numbers aligned. */}
+			<div className="stat-card-body">
+				{value ? (
+					<>
+						<span className="stat-card-value" style={{ color: color ?? "#ffffff" }}>
+							{value}
+						</span>
+						{subtitle && (
+							<span className="stat-card-subtitle">{subtitle}</span>
+						)}
+					</>
+				) : (
+					<span className="stat-card-nodata">{t("common.noData")}</span>
+				)}
+			</div>
 		</div>
 	);
 }

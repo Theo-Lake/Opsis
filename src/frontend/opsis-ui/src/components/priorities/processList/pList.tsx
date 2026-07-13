@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Search, X, GripVertical, Lock } from "lucide-react";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./plist.css";
+import i18n from "../../../i18n";
 
 export type ProcessOption = { pid: number; name: string };
 
@@ -17,8 +18,8 @@ interface PlistProps {
 }
 
 export default function Plist({
-	description = "ADD A PRIORITY",
-	placeholder = "Search apps or processes to prioritize…",
+	description = i18n.t("priorities.addPriority"),
+	placeholder = i18n.t("priorities.prioritySearch"),
 	items,
 	locked = false,
 	onChange,
@@ -123,7 +124,7 @@ export default function Plist({
 								<ul className="search-results">
 									{matches.length === 0 ? (
 										<li className="search-empty">
-											No running process matches “{query.trim()}”.
+										{i18n.t("priorities.noMatch", { query: query.trim() })}
 										</li>
 									) : (
 										matches.map((m) => (
@@ -143,7 +144,7 @@ export default function Plist({
 
 						{full && (
 							<span className="pl-full">
-								Priority List full! Remove a process to add another.
+								{i18n.t("priorities.listFull")}
 							</span>
 						)}
 					</div>
@@ -155,14 +156,14 @@ export default function Plist({
 			{/* ---------- current priorities ---------- */}
 			<div className="pl-section">
 				<div className="pl-head">
-					<span className="description">CURRENT PRIORITIES</span>
+					<span className="description">{i18n.t("priorities.current")}</span>
 					<span className="pl-hint">
 						{locked ? (
 							<>
-								<Lock size={12} strokeWidth={2} /> set by active mode
+								<Lock size={12} strokeWidth={2} /> {i18n.t("priorities.setByMode")}
 							</>
 						) : (
-							"drag to reorder · top 3 get boosted resources"
+							i18n.t("priorities.dragHint")
 						)}
 					</span>
 				</div>
@@ -170,8 +171,8 @@ export default function Plist({
 				{priorities.length === 0 ? (
 					<div className="pl-empty">
 						{locked
-							? "This mode has no priorities."
-							: `No priorities yet — search above to add up to ${MAX_PRIORITIES}.`}
+							? i18n.t("priorities.emptyMode")
+							: i18n.t("priorities.noPriorities", { count: MAX_PRIORITIES })}
 					</div>
 				) : (
 					<ul className="pl-rows">

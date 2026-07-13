@@ -3,6 +3,7 @@ import { Plus, X, Check, Search, Pencil } from "lucide-react";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import type { ProcessOption } from "../processList/pList";
 import "./modes.css";
+import i18n from "../../../i18n";
 
 // A mode is a named + emoji-tagged priority set. Activating one locks the priority list to its
 // apps; "Off — Manual" clears the active mode so the user edits priorities freely.
@@ -114,12 +115,12 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 	return (
 		<div className="modes-card">
 			<div className="modes-head">
-				<span className="modes-label">SAVED MODES</span>
+				<span className="modes-label">{i18n.t("priorities.savedModes")}</span>
 				<button
 					className={`modes-new${creating ? " active" : ""}`}
 					onClick={() => (creating ? setCreating(false) : openCreator())}
 				>
-					<Plus size={15} strokeWidth={2} /> New mode
+					<Plus size={15} strokeWidth={2} /> {i18n.t("priorities.newMode")}
 				</button>
 			</div>
 
@@ -129,7 +130,7 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 						className="modes-name-input"
 						autoFocus
 						value={name}
-						placeholder="Mode name (e.g. Gaming)"
+						placeholder={i18n.t("priorities.modeName")}
 						maxLength={24}
 						onChange={(e) => setName(e.target.value)}
 					/>
@@ -149,7 +150,7 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 					{/* pick the mode's priorities */}
 					<div className="modes-picker">
 						<span className="modes-picker-label">
-							Priorities — up to {MAX_APPS}
+							{i18n.t("priorities.modePriorities", { count: MAX_APPS })}
 						</span>
 
 						<div className="modes-search-wrap">
@@ -161,8 +162,8 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 									disabled={apps.length >= MAX_APPS}
 									placeholder={
 										apps.length >= MAX_APPS
-											? "Max reached — remove one to add another"
-											: "Search apps to add…"
+											? i18n.t("priorities.maxReached")
+											: i18n.t("priorities.searchApps")
 									}
 									onChange={(e) => setPickQuery(e.target.value)}
 								/>
@@ -172,7 +173,7 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 								<ul className="modes-results">
 									{pickMatches.length === 0 ? (
 										<li className="modes-results-empty">
-											No running process matches “{pickQuery.trim()}”.
+											{i18n.t("priorities.noMatch", { query: pickQuery.trim() })}
 										</li>
 									) : (
 										pickMatches.map((m) => (
@@ -225,11 +226,11 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 
 					<div className="modes-creator-actions">
 						<button className="modes-btn ghost" onClick={() => setCreating(false)}>
-							Cancel
+							{i18n.t("priorities.cancel")}
 						</button>
 						<button className="modes-btn save" onClick={save} disabled={!name.trim()}>
 							<Check size={14} strokeWidth={2.4} />
-							{editingId ? " Update mode" : " Save mode"}
+							{editingId ? i18n.t("priorities.updateMode") : i18n.t("priorities.saveMode")}
 						</button>
 					</div>
 				</div>
@@ -242,10 +243,10 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 					onClick={() => onActivate(null)}
 				>
 					<span className="mode-emoji">✋</span>
-					<span className="mode-name">Off — Manual</span>
-					<span className="mode-apps">No mode; you set priorities yourself</span>
+					<span className="mode-name">{i18n.t("priorities.manual")}</span>
+					<span className="mode-apps">{i18n.t("priorities.manualDescription")}</span>
 					<span className={`mode-status ${activeMode === null ? "active" : "switch"}`}>
-						{activeMode === null ? "Active now" : "Switch to"}
+						{activeMode === null ? i18n.t("priorities.activeNow") : i18n.t("priorities.switchTo")}
 					</span>
 				</div>
 
@@ -282,10 +283,10 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 							<span className="mode-emoji">{m.emoji}</span>
 							<span className="mode-name">{m.name}</span>
 							<span className="mode-apps">
-								{m.apps.length ? m.apps.map((a) => a.name).join(", ") : "No apps"}
+								{m.apps.length ? m.apps.map((a) => a.name).join(", ") : i18n.t("priorities.noApps")}
 							</span>
 							<span className={`mode-status ${isActive ? "active" : "switch"}`}>
-								{isActive ? "Active now" : "Switch to"}
+								{isActive ? i18n.t("priorities.activeNow") : i18n.t("priorities.switchTo")}
 							</span>
 						</div>
 					);

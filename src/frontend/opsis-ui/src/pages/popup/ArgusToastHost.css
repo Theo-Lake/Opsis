@@ -28,6 +28,8 @@
 
 .argus-card {
 	box-sizing: border-box;
+	position: relative;
+	overflow: hidden;
 	display: flex;
 	gap: 13px;
 	padding: 15px 17px 16px;
@@ -36,16 +38,62 @@
 		radial-gradient(120% 140% at 0% 0%, rgba(59, 130, 246, 0.16), transparent 55%),
 		linear-gradient(180deg, #1a2238 0%, #0d1122 100%);
 	border: 1px solid rgba(255, 255, 255, 0.1);
+	/* Shadows must fade out INSIDE the window inset (16px) - anything larger gets cut off at the
+	   transparent window's edge and reads as a dark rectangular halo around the card. */
 	box-shadow:
-		0 16px 38px rgba(0, 0, 0, 0.58),
+		0 4px 12px rgba(0, 0, 0, 0.4),
 		0 0 0 1px rgba(59, 130, 246, 0.06),
 		inset 0 1px 0 rgba(255, 255, 255, 0.06);
-	animation: card-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+	animation: card-in 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+	/* exit is a transition (entry stays a keyframe animation): slide out while the slot
+	   collapses, so the rest of the stack glides closed instead of jumping. */
+	transition:
+		height 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+		padding 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+		margin 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+		transform 0.24s cubic-bezier(0.55, 0, 0.85, 0.4),
+		opacity 0.2s ease;
 }
 
 @keyframes card-in {
-	from { transform: translateX(115%); opacity: 0; }
-	to   { transform: translateX(0);    opacity: 1; }
+	from { transform: translateX(115%) scale(0.97); opacity: 0; }
+	to   { transform: translateX(0)    scale(1);    opacity: 1; }
+}
+
+/* Mid-exit: fly right + fade while height/padding collapse; negative margin swallows the
+   stack gap so the neighbours close ranks in the same motion. */
+.argus-card.leaving {
+	transform: translateX(70%) scale(0.96);
+	opacity: 0;
+	padding-top: 0;
+	padding-bottom: 0;
+	margin-bottom: -10px;
+	border-color: transparent;
+	pointer-events: none;
+}
+
+/* Small X in the top-right corner; quiet until hovered. */
+.argus-card-close {
+	position: absolute;
+	top: 8px;
+	right: 9px;
+	width: 21px;
+	height: 21px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: none;
+	border-radius: 999px;
+	background: transparent;
+	color: rgba(255, 255, 255, 0.35);
+	cursor: pointer;
+	transition: color 0.15s, background 0.15s;
+}
+
+.argus-card-close:hover {
+	background: rgba(255, 255, 255, 0.1);
+	color: rgba(255, 255, 255, 0.9);
 }
 
 .argus-card-icon {
@@ -80,9 +128,9 @@
 		linear-gradient(180deg, #2a1620 0%, #0d1122 100%);
 	border-color: rgba(239, 68, 68, 0.55);
 	box-shadow:
-		0 16px 38px rgba(0, 0, 0, 0.58),
+		0 4px 12px rgba(0, 0, 0, 0.4),
 		0 0 0 1px rgba(239, 68, 68, 0.25),
-		0 0 22px rgba(239, 68, 68, 0.22),
+		0 0 12px rgba(239, 68, 68, 0.2),
 		inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
@@ -104,9 +152,9 @@
 		linear-gradient(180deg, #241d12 0%, #0d1122 100%);
 	border-color: rgba(245, 158, 11, 0.5);
 	box-shadow:
-		0 16px 38px rgba(0, 0, 0, 0.58),
+		0 4px 12px rgba(0, 0, 0, 0.4),
 		0 0 0 1px rgba(245, 158, 11, 0.22),
-		0 0 20px rgba(245, 158, 11, 0.18),
+		0 0 12px rgba(245, 158, 11, 0.16),
 		inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
@@ -126,6 +174,7 @@
 	gap: 5px;
 	min-width: 0;
 	flex: 1;
+	padding-right: 14px; /* keep the title clear of the corner X */
 }
 
 .argus-card-head {
@@ -166,6 +215,7 @@
 	-webkit-line-clamp: 2;
 	-webkit-box-orient: vertical;
 	overflow: hidden;
+	flex-shrink: 0; /* never compress below the clamped 2 lines - compression is what clipped line 2 */
 }
 
 .argus-card-actions {

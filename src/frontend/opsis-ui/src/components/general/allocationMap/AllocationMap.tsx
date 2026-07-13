@@ -1,4 +1,5 @@
 import "./AllocationMap.css";
+import i18n from "../../../i18n";
 
 export interface AllocSegment {
 	label: string;
@@ -16,7 +17,7 @@ interface AllocationMapProps {
 // Generic stacked-proportion bar + labelled tiles. Used for RAM allocation and the Analytics
 // Argus-on/off data split.
 export default function AllocationMap({
-	title = "ALLOCATION MAP",
+	title = i18n.t("monitor.ram.allocation"),
 	segments = [],
 	format = (v) => v.toFixed(1),
 }: AllocationMapProps) {
@@ -69,7 +70,7 @@ export default function AllocationMap({
 					</div>
 				</>
 			) : (
-				<div className="allocation-nodata">no data</div>
+				<div className="allocation-nodata">{i18n.t("common.noData")}</div>
 			)}
 		</div>
 	);

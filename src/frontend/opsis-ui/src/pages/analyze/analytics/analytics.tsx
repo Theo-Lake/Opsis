@@ -13,9 +13,11 @@ import {
 	useComparison,
 	useSeries,
 	useDistribution,
+	useMaturity,
 	type Series,
 } from "../../../hooks/useAnalytics";
 import "./analytics.css";
+import { useTranslation } from "react-i18next";
 
 // FRONTEND ONLY - no-data scaffold. Analytics is the historic PROOF page: aggregated, cumulative
 // trends of what Opsis has done over time (Argus shows the live "now"; this shows the story).
@@ -43,24 +45,26 @@ function fmtBytes(b: number): string {
 }
 
 // "-24% avg" style label from a series' with/without averages.
-function diffLabel(s: Series | null): string | undefined {
+function diffLabel(s: Series | null, suffix: string): string | undefined {
 	if (!s || s.withAvg == null || s.withoutAvg == null || s.withoutAvg === 0)
 		return undefined;
-	return `${Math.round(((s.withAvg - s.withoutAvg) / s.withoutAvg) * 100)}% avg`;
+	return `${Math.round(((s.withAvg - s.withoutAvg) / s.withoutAvg) * 100)}% ${suffix}`;
 }
 
 export default function Analytics() {
+	const { t } = useTranslation();
 	const comparison = useComparison();
 	const cpuSeries = useSeries("cpu");
 	const ramSeries = useSeries("ram");
 	const cpuDist = useDistribution("cpu");
 	const ramDist = useDistribution("ram");
+	const maturity = useMaturity();
 
 	// Map a backend metric to the ComparisonTile's real-value props.
 	const tile = (key: string, fallbackLabel: string) => {
 		const m = comparison?.metrics.find((x) => x.key === key);
 		return {
-			metric: m?.label ?? fallbackLabel,
+			metric: fallbackLabel,
 			unit: m?.unit,
 			on: m?.on ?? undefined,
 			off: m?.off ?? undefined,
@@ -75,10 +79,10 @@ export default function Analytics() {
 			<div className="analytics-page">
 				<div className="stat-row">
 					{/* TODO(logic): all-time / range aggregates from the Argus action ledger + history. */}
-					<StatCard title="Total Argus Actions" />
-					<StatCard title="Total RAM Reclaimed" />
-					<StatCard title="CPU Hours Saved" />
-					<StatCard title="Efficiency Score" />
+					<StatCard title={t("analytics.totalActions")} />
+					<StatCard title={t("analytics.ramReclaimed")} />
+					<StatCard title={t("analytics.cpuSaved")} />
+					<StatCard title={t("analytics.efficiency")} />
 				</div>
 
 				{/* Hero: the composite score, its breakdown, and its trend over time. */}
@@ -87,41 +91,44 @@ export default function Analytics() {
 				</div>
 
 				{/* Cold-start / maturity - also explains where the with/without baseline comes from. */}
-				<MaturityMeter />
+				<MaturityMeter
+					percentReady={maturity?.percentReady}
+					daysOfData={maturity?.daysOfData}
+					baselineHours={maturity?.baselineHours}
+					confidence={maturity?.confidence}
+				/>
 
 				{/* ─── Proof: With vs Without Opsis (per-session normalized) ─── */}
-				<span className="section-label">With vs Without Opsis</span>
+				<span className="section-label">{t("analytics.comparison")}</span>
 
 				<div className="verdict-banner">
-					<span className="verdict-strong">Verdict —</span>{" "}
-					{hasBaseline
-						? "comparing Argus-on vs your Argus-off baseline below."
-						: "not enough data yet. Turn Argus off for a while to collect a baseline."}
+					<span className="verdict-strong">{t("analytics.verdict")}</span>{" "}
+					{hasBaseline ? t("analytics.comparisonReady") : t("analytics.comparisonMissing")}
 				</div>
 
 				{/* How much on- vs off-data feeds the comparison (blue = Argus on, red = off). */}
 				<AllocationMap
-					title="DATA COLLECTED"
+					title={t("analytics.collected")}
 					segments={[
 						{
-							label: "Argus On",
+							label: t("analytics.argusOn"),
 							value: comparison?.samplesOn ?? 0,
 							color: "#3b82f6",
 							detail: comparison?.dataOn
 								? [
 										fmtBytes(comparison.dataOn.bytes),
-										`${fmtCount(comparison.dataOn.rows)} rows`,
+										t("analytics.rowsCount", { count: fmtCount(comparison.dataOn.rows) }),
 									]
 								: undefined,
 						},
 						{
-							label: "Argus Off",
+							label: t("analytics.argusOff"),
 							value: comparison?.samplesOff ?? 0,
 							color: "#f87171",
 							detail: comparison?.dataOff
 								? [
 										fmtBytes(comparison.dataOff.bytes),
-										`${fmtCount(comparison.dataOff.rows)} rows`,
+										t("analytics.rowsCount", { count: fmtCount(comparison.dataOff.rows) }),
 									]
 								: undefined,
 						},
@@ -130,16 +137,16 @@ export default function Analytics() {
 				/>
 
 				<div className="ab-tiles-row">
-					<ComparisonTile {...tile("avgCpu", "Avg CPU")} />
-					<ComparisonTile {...tile("avgRam", "Avg RAM")} />
-					<ComparisonTile {...tile("peakRam", "Peak RAM")} />
-					<ComparisonTile {...tile("avgTemp", "Avg Temp")} />
+					<ComparisonTile {...tile("avgCpu", t("analytics.avgCpu"))} />
+					<ComparisonTile {...tile("avgRam", t("analytics.avgRam"))} />
+					<ComparisonTile {...tile("peakRam", t("analytics.peakRam"))} />
+					<ComparisonTile {...tile("avgTemp", t("analytics.avgTemp"))} />
 				</div>
 
 				<div className="charts-row">
 					<ComparisonChart
-						title="CPU LOAD"
-						subtitle="With Argus vs Argus-off baseline"
+						title={t("analytics.cpuLoad")}
+						subtitle={t("analytics.baseline")}
 						withColor="#3b82f6"
 						unit="%"
 						labels={cpuSeries?.labels}
@@ -147,11 +154,11 @@ export default function Analytics() {
 						withoutData={cpuSeries?.withoutData}
 						withAvg={cpuSeries?.withAvg ?? undefined}
 						withoutAvg={cpuSeries?.withoutAvg ?? undefined}
-						diffLabel={diffLabel(cpuSeries)}
+						diffLabel={diffLabel(cpuSeries, t("analytics.averageSuffix"))}
 					/>
 					<ComparisonChart
-						title="RAM USAGE"
-						subtitle="With Argus vs Argus-off baseline"
+						title={t("analytics.ramUsage")}
+						subtitle={t("analytics.baseline")}
 						withColor="#22c55e"
 						unit="%"
 						labels={ramSeries?.labels}
@@ -159,22 +166,22 @@ export default function Analytics() {
 						withoutData={ramSeries?.withoutData}
 						withAvg={ramSeries?.withAvg ?? undefined}
 						withoutAvg={ramSeries?.withoutAvg ?? undefined}
-						diffLabel={diffLabel(ramSeries)}
+						diffLabel={diffLabel(ramSeries, t("analytics.averageSuffix"))}
 					/>
 				</div>
 
 				{/* Usage distribution, Argus on vs off - proves the tail shrinks, not just the mean. */}
 				<div className="charts-row">
 					<DistributionChart
-						title="CPU Usage Distribution"
-						unit="% CPU in use"
+						title={t("analytics.cpuDistribution")}
+						unit={t("analytics.cpuInUse")}
 						binLabels={cpuDist?.binLabels}
 						withBins={cpuDist?.withBins}
 						withoutBins={cpuDist?.withoutBins}
 					/>
 					<DistributionChart
-						title="RAM Usage Distribution"
-						unit="% RAM in use"
+						title={t("analytics.ramDistribution")}
+						unit={t("analytics.ramInUse")}
 						binLabels={ramDist?.binLabels}
 						withBins={ramDist?.withBins}
 						withoutBins={ramDist?.withoutBins}
@@ -182,29 +189,29 @@ export default function Analytics() {
 				</div>
 
 				{/* ─── What Opsis Did (cumulative) ─── */}
-				<span className="section-label">What Opsis Did</span>
+				<span className="section-label">{t("analytics.whatOpsisDid")}</span>
 
 				<div className="charts-row">
 					<HistoryChart
-						title="RAM Reclaimed"
-						subtitle="Cumulative — all time"
+						title={t("analytics.reclaimed")}
+						subtitle={t("analytics.cumulative")}
 						unit="GB"
 						color="#22c55e"
-						totalCaption="reclaimed since install"
+						totalCaption={t("analytics.reclaimedSinceInstall")}
 					/>
 					<HistoryChart
-						title="CPU Optimised"
-						subtitle="Processing saved per day"
+						title={t("analytics.cpuOptimised")}
+						subtitle={t("analytics.savedPerDay")}
 						unit="CPU-hrs"
 						color="#3b82f6"
-						totalCaption="saved this period"
+						totalCaption={t("analytics.savedThisPeriod")}
 					/>
 				</div>
 
 				<div className="breakdown-row">
 					{/* TODO(logic): action-type counts + top tamed processes from the ledger. */}
-					<ActionBreakdown />
-					<WinsTable />
+					<ActionBreakdown title={t("analytics.actionBreakdown")} />
+					<WinsTable title={t("analytics.biggestWins")} />
 				</div>
 			</div>
 		</AppLayout>

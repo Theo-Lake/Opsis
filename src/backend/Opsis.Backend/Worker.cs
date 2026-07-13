@@ -20,11 +20,12 @@ public class Worker : BackgroundService
     private readonly IStorageService _storageService;
     private readonly IHubContext<TelemetryHub> _telemetryHub;
     private readonly MonitoringState _monitoringState;
+    private readonly SystemActivityService _systemActivity;
     private volatile bool _argusBusy;   // a scoring run is in flight - skip this tick's Argus pass
     private readonly MlEndpoint _mlEndpoint;
     private readonly IPolicyEngine _policyEngine;
 
-    public Worker(ILogger<Worker> logger, CpuService cpuService, ProcessService processService, RamService ramService, GpuService gpuService, IStorageService storageService, IHubContext<TelemetryHub> telemetryHub, MonitoringState monitoringState, MlEndpoint mlEndpoint, IPolicyEngine policyEngine)
+    public Worker(ILogger<Worker> logger, CpuService cpuService, ProcessService processService, RamService ramService, GpuService gpuService, IStorageService storageService, IHubContext<TelemetryHub> telemetryHub, MonitoringState monitoringState, SystemActivityService systemActivity, MlEndpoint mlEndpoint, IPolicyEngine policyEngine)
     {
         _logger = logger;
         _cpuService = cpuService;
@@ -34,6 +35,7 @@ public class Worker : BackgroundService
         _storageService = storageService;
         _telemetryHub = telemetryHub;
         _monitoringState = monitoringState;
+        _systemActivity = systemActivity;
         _mlEndpoint = mlEndpoint;
         _policyEngine = policyEngine;
     }
@@ -44,7 +46,9 @@ public class Worker : BackgroundService
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            if (!_monitoringState.IsRunning)
+            // Stand down while the user paused, OR while a heavy exclusive op runs (DB delete/optimize
+            // or a model retrain) - collecting + writing would fight the operation for the DB/scorer.
+            if (!_monitoringState.IsRunning || _systemActivity.IsBusy)
             {
                 try { await Task.Delay(500, stoppingToken); } catch (OperationCanceledException) { break; }
                 continue;

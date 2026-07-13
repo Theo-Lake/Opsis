@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+const API = "http://localhost:5000/api";
 
 export interface DbTableStat {
 	name: string;
@@ -27,6 +29,148 @@ export interface DbTrends {
 	storage: TrendPoint[];
 }
 
+// Mirrors the JSON from GET /api/database/optimize/status (DatabaseOptimizationService.GetStatusAsync).
+export type DatabaseOptimizationStatus =
+	| "idle"
+	| "queued"
+	| "running"
+	| "completed"
+	| "failed";
+
+export interface DatabaseOptimizationState {
+	status: DatabaseOptimizationStatus;
+	startedAt: string | null;
+	completedAt: string | null;
+	currentDay: string | null;
+	daysProcessed: number;
+	rowsDeleted: number;
+	error: string | null;
+	rawRetentionDays: number;
+	rawAnomalyRetentionDays: number;
+}
+
+// Pull the backend's error message out of a failed response body, falling back to a generic string.
+async function responseError(response: Response, fallback: string): Promise<string> {
+	try {
+		const body = await response.json();
+		return body.error ?? body.detail ?? body.title ?? fallback;
+	} catch {
+		return fallback;
+	}
+}
+
+// Owns the destructive reset request and the queued optimizer lifecycle. Optimization runs in the
+// background on the server (queued -> running -> completed), so this hook polls the status endpoint
+// while a job is active and re-arms that poll whenever a new job is kicked off. Status is loaded on
+// mount too, so navigating away and back (or an interrupted job the server resumed) is picked up.
+export function useDatabaseMaintenance() {
+	const [optimization, setOptimization] = useState<DatabaseOptimizationState | null>(null);
+	const [deleting, setDeleting] = useState(false);
+	const [queueing, setQueueing] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+
+	const mounted = useRef(true);
+	const pollTimer = useRef<ReturnType<typeof setTimeout>>();
+	const pollGen = useRef(0); // bumped to invalidate any in-flight poll loop before starting a new one
+
+	const fetchStatus = useCallback(async () => {
+		const response = await fetch(`${API}/database/optimize/status`);
+		if (!response.ok)
+			throw new Error(await responseError(response, "Could not load optimization status."));
+		return (await response.json()) as DatabaseOptimizationState;
+	}, []);
+
+	// Self-re-arming poll: fetch status after `delay`, and keep polling only while the job is active.
+	const poll = useCallback(
+		(gen: number, delay: number) => {
+			if (pollTimer.current) clearTimeout(pollTimer.current);
+			pollTimer.current = setTimeout(async () => {
+				if (gen !== pollGen.current || !mounted.current) return;
+				try {
+					const state = await fetchStatus();
+					if (gen !== pollGen.current || !mounted.current) return;
+					setOptimization(state);
+					if (state.status === "failed" && state.error) setError(state.error);
+					if (state.status === "queued" || state.status === "running") poll(gen, 1500);
+				} catch (cause) {
+					if (mounted.current)
+						setError(
+							cause instanceof Error ? cause.message : "Could not load optimization status.",
+						);
+				}
+			}, delay);
+		},
+		[fetchStatus],
+	);
+
+	// Invalidate any running poll loop and start a fresh one (first tick after `delay`).
+	const refresh = useCallback((delay = 0) => {
+		pollGen.current += 1;
+		poll(pollGen.current, delay);
+	}, [poll]);
+
+	useEffect(() => {
+		mounted.current = true;
+		refresh(0);
+		return () => {
+			mounted.current = false;
+			pollGen.current += 1;
+			if (pollTimer.current) clearTimeout(pollTimer.current);
+		};
+	}, [refresh]);
+
+	const optimizeDatabase = useCallback(async () => {
+		setQueueing(true);
+		setError(null);
+		try {
+			const response = await fetch(`${API}/database/optimize`, { method: "POST" });
+			if (response.status === 409) {
+				// A job is already queued/running - just resync and keep polling it.
+				refresh(0);
+				return;
+			}
+			if (!response.ok)
+				throw new Error(await responseError(response, "Could not start database optimization."));
+			refresh(0); // resume polling so the button tracks queued -> running -> completed
+		} catch (cause) {
+			setError(
+				cause instanceof Error ? cause.message : "Could not start database optimization.",
+			);
+			throw cause;
+		} finally {
+			setQueueing(false);
+		}
+	}, [refresh]);
+
+	const deleteDatabase = useCallback(async () => {
+		setDeleting(true);
+		setError(null);
+		try {
+			const response = await fetch(`${API}/database`, { method: "DELETE" });
+			if (!response.ok)
+				throw new Error(await responseError(response, "Could not reset the database."));
+			refresh(0); // delete resets the optimization state back to idle on the server
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "Could not reset the database.");
+			throw cause;
+		} finally {
+			setDeleting(false);
+		}
+	}, [refresh]);
+
+	const optimizing =
+		queueing || optimization?.status === "queued" || optimization?.status === "running";
+
+	return {
+		optimization,
+		optimizing,
+		deleting,
+		error,
+		deleteDatabase,
+		optimizeDatabase,
+	};
+}
+
 // Table name -> the existing /api/history/* endpoint that returns its rows.
 const HISTORY_PATH: Record<string, string> = {
 	CpuReadings: "cpu",
@@ -43,7 +187,7 @@ export function useDbStats() {
 	useEffect(() => {
 		let stopped = false;
 		const load = (retry: boolean) =>
-			fetch("http://localhost:5000/api/db/stats")
+			fetch(`${API}/db/stats`)
 				.then((r) => (r.ok ? r.json() : Promise.reject()))
 				.then((s) => {
 					if (!stopped) setStats(s);
@@ -70,7 +214,7 @@ export function useDbTrends(days = 30) {
 	useEffect(() => {
 		let stopped = false;
 		const load = (retry: boolean) =>
-			fetch(`http://localhost:5000/api/db/trends?days=${days}`)
+			fetch(`${API}/db/trends?days=${days}`)
 				.then((r) => (r.ok ? r.json() : Promise.reject()))
 				.then((t) => {
 					if (!stopped) setTrends(t);
@@ -103,7 +247,7 @@ export function useTableRows(table: string, limit = 100) {
 			return;
 		}
 
-		fetch(`http://localhost:5000/api/history/${path}?limit=${limit}`)
+		fetch(`${API}/history/${path}?limit=${limit}`)
 			.then((r) => (r.ok ? r.json() : Promise.reject()))
 			.then((data: Record<string, unknown>[]) => {
 				if (stopped) return;

@@ -5,6 +5,7 @@ import TopBar    from "../topBar/TopBar";
 import OpsisLogo from "../OpsisLogo";
 import { useMonitoring } from "../../../context/MonitoringContext";
 import "./AppLayout.css";
+import { useTranslation } from "react-i18next";
 
 interface AppLayoutProps {
 	title:     string;
@@ -12,7 +13,8 @@ interface AppLayoutProps {
 }
 
 export default function AppLayout({ title, children }: AppLayoutProps) {
-	const { paused, toggle } = useMonitoring();
+	const { t } = useTranslation();
+	const { paused, toggle, activity } = useMonitoring();
 
 	return (
 		<div className="app-root">
@@ -21,7 +23,7 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
 				<div className="app-header-brand">
 					<OpsisLogo fontSize={22} />
 				</div>
-				<TopBar title={title} paused={paused} onToggle={toggle} />
+				<TopBar title={title} paused={paused} activity={activity} onToggle={toggle} />
 			</div>
 
 			<div className="app-body">
@@ -31,8 +33,7 @@ export default function AppLayout({ title, children }: AppLayoutProps) {
 						<div className="pause-banner">
 							<PauseIcon size={16} strokeWidth={2} />
 							<p>
-								Monitoring is paused. The engine has stopped collecting and writing to the database.
-								Hit <strong>Resume</strong> above or toggle it in Settings.
+								{t("shell.pauseBanner")} {t("shell.pauseAction")}
 							</p>
 						</div>
 					)}

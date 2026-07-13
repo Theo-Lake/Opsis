@@ -7,6 +7,7 @@ import PerCoreChart, {
 } from "../../../components/general/perCoreChart/PerCoreChart";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./gpu.css";
+import { useTranslation } from "react-i18next";
 import ProcessTable, { type ProcessEntry, type Priority, type SortCol } from "../../../components/general/processTable/ProcessTable";
 
 const PRIORITY_MAP: Record<string, Priority> = {
@@ -51,6 +52,7 @@ function riskLevel(score: number): "Low" | "Med" | "High" {
 let gpuUsageHistory: CoreSnapshot[] = [];
 
 export default function GPU() {
+	const { t } = useTranslation();
 	const { telemetry } = useTelemetry();
 
 	const historyRef = useRef<CoreSnapshot[]>(gpuUsageHistory);
@@ -132,13 +134,13 @@ export default function GPU() {
 			<div className="gpu-page">
 				<div className="gpu-top">
 					<StatCard
-						title="GPU USAGE"
+						title={t("monitor.gpu.usage")}
 						value={gpu ? `${usage.toFixed(0)}%` : undefined}
 						subtitle={gpu ? gpuName : undefined}
 						color={usageColor(usage)}
 					/>
 					<StatCard
-						title="CORE TEMP"
+						title={t("monitor.gpu.temperature")}
 						value={
 							gpu && temp > 0 ? `${temp.toFixed(0)}°C` : undefined
 						}
@@ -148,7 +150,7 @@ export default function GPU() {
 						color={temp > 0 ? tempColor(temp) : undefined}
 					/>
 					<StatCard
-						title="CORE CLOCK"
+						title={t("monitor.gpu.clock")}
 						value={
 							gpu && clock > 0
 								? `${clock.toFixed(0)} MHz`
@@ -162,7 +164,7 @@ export default function GPU() {
 						color="#2dd4bf"
 					/>
 					<StatCard
-						title="AVG (1HR)"
+						title={t("monitor.gpu.average")}
 						value={
 							avg1hr != null ? `${avg1hr.toFixed(0)}%` : undefined
 						}
@@ -182,7 +184,7 @@ export default function GPU() {
 				<div className="gpu-chart">
 					<PerCoreChart
 						data={chartData}
-						title="GPU usage — last 60 minutes"
+						title={t("monitor.gpu.chart")}
 					/>
 				</div>
 

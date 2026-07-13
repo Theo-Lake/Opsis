@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { primaryMonitor } from "@tauri-apps/api/window";
 import { LogicalPosition, LogicalSize } from "@tauri-apps/api/dpi";
-import { ShieldAlert, Zap, Skull, AlarmClock } from "lucide-react";
+import { ShieldAlert, Zap, Skull, AlarmClock, X } from "lucide-react";
 import { connection } from "../../hooks/useTelemetry";
 import type { ConfirmRequest, ArgusEvent } from "../../hooks/useArgus";
 import "./ArgusToastHost.css";
+import i18n from "../../i18n";
 
 // Single transparent always-on-top window that renders the toast stack. Two kinds share it:
 //   confirm - Approve/Dismiss, waits until answered (SafeMode, or any kill)
@@ -14,16 +15,17 @@ import "./ArgusToastHost.css";
 // "+N" chip. The queue is capped so a flood of auto-actions can't grow it without bound.
 const MAX_VISIBLE = 4;
 const MAX_QUEUE = 8;
-const CARD_CONFIRM = 150; // fits title + 2-line reason + buttons
-const CARD_INFO = 96;     // buttonless, so shorter
+const CARD_CONFIRM = 154; // fits title + 2-line reason + buttons
+const CARD_INFO = 110;    // buttonless, so shorter (room for a full 2-line reason)
 const GAP = 10;
 const MORE_H = 26;
-const INSET = 12;
+const INSET = 16;         // also breathing room so card glows fade before the window edge
 const WIN_W = 372;
 const TASKBAR = 56;
 const INFO_MS = 10000;    // info toasts linger this long
 const RISK_MS = 14000;    // risk alerts linger a little longer - they matter more
 const WATCHDOG_MS = 14000; // watchdog reminders linger like risk alerts
+const LEAVE_MS = 260;     // exit animation length - card slides out + the stack closes the gap
 
 type Toast =
 	| { kind: "confirm"; id: string; reason: string; decision: string }
@@ -55,7 +57,23 @@ function settingOn(key: string): boolean {
 
 export default function ArgusToastHost() {
 	const [queue, setQueue] = useState<Toast[]>([]);
+	// Cards mid-exit: still rendered (collapsing) but already fated for removal.
+	const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
 	const monitorRef = useRef<{ w: number; h: number } | null>(null);
+
+	// Fluid exit: mark the card as leaving so CSS collapses it (slide out + the gap closes),
+	// then actually drop it from the queue once the animation has played.
+	const startLeave = (id: string) => {
+		setLeaving((prev) => new Set(prev).add(id));
+		setTimeout(() => {
+			setQueue((q) => q.filter((t) => t.id !== id));
+			setLeaving((prev) => {
+				const next = new Set(prev);
+				next.delete(id);
+				return next;
+			});
+		}, LEAVE_MS);
+	};
 
 	// Append a toast, then cap the queue by dropping the OLDEST info toasts (confirmations,
 	// which need an answer, are never dropped).
@@ -80,8 +98,7 @@ export default function ArgusToastHost() {
 			if (!settingOn("argusNotifs")) return;
 			push({ kind: "confirm", id: req.actionId, reason: req.reason, decision: req.decision });
 		};
-		const onExpired = ({ actionId }: { actionId: string }) =>
-			setQueue((q) => q.filter((t) => t.id !== actionId));
+		const onExpired = ({ actionId }: { actionId: string }) => startLeave(actionId);
 
 		const onActivity = (e: ArgusEvent) => {
 			// Risk alert: a high-risk process was flagged (score > 90). Has its own setting and
@@ -91,7 +108,7 @@ export default function ArgusToastHost() {
 				if (!settingOn("riskAlerts")) return;
 				const id = `risk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 				push({ kind: "risk", id, title: e.title, detail: e.detail });
-				setTimeout(() => setQueue((q) => q.filter((t) => t.id !== id)), RISK_MS);
+				setTimeout(() => startLeave(id), RISK_MS);
 				return;
 			}
 
@@ -103,7 +120,7 @@ export default function ArgusToastHost() {
 				if (!settingOn("watchdogOn")) return;
 				const id = `watchdog-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 				push({ kind: "watchdog", id, title: e.title, detail: e.detail });
-				setTimeout(() => setQueue((q) => q.filter((t) => t.id !== id)), WATCHDOG_MS);
+				setTimeout(() => startLeave(id), WATCHDOG_MS);
 				return;
 			}
 
@@ -113,7 +130,7 @@ export default function ArgusToastHost() {
 			if (e.kind !== "action" && e.kind !== "recovery") return;
 			const id = `info-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 			push({ kind: "info", id, title: e.title, detail: e.detail });
-			setTimeout(() => setQueue((q) => q.filter((t) => t.id !== id)), INFO_MS);
+			setTimeout(() => startLeave(id), INFO_MS);
 		};
 
 		connection.on("ConfirmAction", onConfirm);
@@ -153,7 +170,7 @@ export default function ArgusToastHost() {
 	}, [queue]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const respond = async (actionId: string, approved: boolean) => {
-		setQueue((q) => q.filter((t) => t.id !== actionId));
+		startLeave(actionId);
 		try {
 			await fetch(
 				`http://localhost:5000/api/argus/confirm/${actionId}?approved=${approved}`,
@@ -167,7 +184,21 @@ export default function ArgusToastHost() {
 			{waiting > 0 && <div className="argus-more">+{waiting} more</div>}
 
 			{visible.map((t) => (
-				<div className={`argus-card ${t.kind}`} key={t.id} style={{ height: cardH(t) }}>
+				<div
+					className={`argus-card ${t.kind}${leaving.has(t.id) ? " leaving" : ""}`}
+					key={t.id}
+					style={{ height: leaving.has(t.id) ? 0 : cardH(t) }}
+				>
+					{/* Close: on confirm cards this IS a dismiss (deny) - Argus still gets an answer. */}
+					<button
+						className="argus-card-close"
+						aria-label={i18n.t("common.closeNotification")}
+						onClick={() =>
+							t.kind === "confirm" ? respond(t.id, false) : startLeave(t.id)
+						}
+					>
+						<X size={13} strokeWidth={2.2} />
+					</button>
 					<div className="argus-card-icon">
 						{t.kind === "confirm" ? (
 							<ShieldAlert size={18} strokeWidth={1.8} />

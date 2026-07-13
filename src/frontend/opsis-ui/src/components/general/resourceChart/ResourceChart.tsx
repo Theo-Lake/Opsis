@@ -7,6 +7,7 @@ import {
 	ResponsiveContainer,
 } from "recharts";
 import "./ResourceChart.css";
+import i18n from "../../../i18n";
 
 export interface ResourceDataPoint {
 	time: number; // seconds ago (e.g. 60 → 0)
@@ -25,7 +26,7 @@ export default function ResourceChart({ data }: ResourceChartProps) {
 	return (
 		<div className="resource-chart">
 			<div className="resource-chart-header">
-				<span className="resource-chart-title">Resource history</span>
+				<span className="resource-chart-title">{i18n.t("monitor.processes.history")}</span>
 				{hasData && (
 					<div className="resource-chart-legend">
 						<span
@@ -101,7 +102,7 @@ export default function ResourceChart({ data }: ResourceChartProps) {
 				</ResponsiveContainer>
 			) : (
 				<div className="resource-chart-nodata">
-					<span>no data</span>
+					<span>{i18n.t("common.noData")}</span>
 				</div>
 			)}
 		</div>

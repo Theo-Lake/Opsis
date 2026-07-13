@@ -7,14 +7,15 @@
 //TODO make it so the graph does not reset when another page is opened.
 
 import {
-	LineChart,
-	Line,
+	AreaChart,
+	Area,
 	XAxis,
 	YAxis,
 	Tooltip,
 	ResponsiveContainer,
 } from "recharts";
 import "./PerCoreChart.css";
+import i18n from "../../../i18n";
 
 export interface CoreSnapshot {
 	time: number;
@@ -26,7 +27,7 @@ interface PerCoreChartProps {
 	title?: string;
 }
 
-export default function PerCoreChart({ data, title = "CPU core average" }: PerCoreChartProps) {
+export default function PerCoreChart({ data, title = i18n.t("monitor.cpu.coreAverage") }: PerCoreChartProps) {
 	const hasData = data && data.length > 0;
 
 	const yMax = hasData
@@ -42,10 +43,16 @@ export default function PerCoreChart({ data, title = "CPU core average" }: PerCo
 
 			{hasData ? (
 				<ResponsiveContainer width="100%" height={200}>
-					<LineChart
+					<AreaChart
 						data={data}
 						margin={{ top: 18, right: 8, left: -16, bottom: 8 }}
 					>
+						<defs>
+							<linearGradient id="perCoreGradient" x1="0" y1="0" x2="0" y2="1">
+								<stop offset="5%" stopColor="#3b82f6" stopOpacity={0.35} />
+								<stop offset="95%" stopColor="#3b82f6" stopOpacity={0.02} />
+							</linearGradient>
+						</defs>
 						<XAxis dataKey="time" hide />
 						<YAxis
 							domain={[0, yMax]}
@@ -68,19 +75,21 @@ export default function PerCoreChart({ data, title = "CPU core average" }: PerCo
 								fontFamily: "Poppins, sans-serif",
 							}}
 							labelFormatter={() => ""}
-							formatter={(val) => [`${Number(val).toFixed(0)}%`, "Average"]}
+							formatter={(val) => [`${Number(val).toFixed(0)}%`, i18n.t("common.average")]}
 						/>
-						<Line
+						<Area
+							type="monotone"
 							dataKey="avg"
 							stroke="#3b82f6"
 							strokeWidth={2}
+							fill="url(#perCoreGradient)"
 							dot={false}
 							isAnimationActive={false}
 						/>
-					</LineChart>
+					</AreaChart>
 				</ResponsiveContainer>
 			) : (
-				<div className="per-core-chart-nodata">no data</div>
+				<div className="per-core-chart-nodata">{i18n.t("common.noData")}</div>
 			)}
 		</div>
 	);

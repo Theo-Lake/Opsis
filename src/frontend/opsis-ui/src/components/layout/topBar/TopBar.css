@@ -51,6 +51,23 @@
 	border-color: rgba(239, 68, 68, 0.35);
 }
 
+/* Busy states — a heavy backend op is running: deleting (red), optimizing (amber), retraining (blue).
+   The dot pulses to read as "working, please wait". */
+.live-pill.deleting {
+	background: rgba(239, 68, 68, 0.1);
+	border-color: rgba(239, 68, 68, 0.45);
+}
+
+.live-pill.optimizing {
+	background: rgba(245, 158, 11, 0.1);
+	border-color: rgba(245, 158, 11, 0.45);
+}
+
+.live-pill.retraining {
+	background: rgba(59, 130, 246, 0.1);
+	border-color: rgba(59, 130, 246, 0.45);
+}
+
 .live-dot {
 	width: 7px;
 	height: 7px;
@@ -66,6 +83,26 @@
 
 .live-pill.offline .live-dot {
 	background: #ef4444;
+}
+
+.live-pill.deleting .live-dot {
+	background: #ef4444;
+	animation: pill-dot-pulse 1.1s ease-in-out infinite;
+}
+
+.live-pill.optimizing .live-dot {
+	background: #f59e0b;
+	animation: pill-dot-pulse 1.1s ease-in-out infinite;
+}
+
+.live-pill.retraining .live-dot {
+	background: #3b82f6;
+	animation: pill-dot-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes pill-dot-pulse {
+	0%, 100% { opacity: 1; }
+	50%      { opacity: 0.35; }
 }
 
 .live-label {

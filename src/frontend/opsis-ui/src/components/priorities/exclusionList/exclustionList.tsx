@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Search, X, Lock, Plus, ShieldCheck, Cpu, Eye } from "lucide-react";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./exclusionList.css";
+import i18n from "../../../i18n";
 
 export type ProcessOption = { pid: number; name: string };
 
@@ -65,12 +66,12 @@ export default function ExclusionList({ items, onChange }: ExclusionListProps) {
 	return (
 		<div className="excl-card">
 			<div className="excl-head">
-				<span className="excl-label">EXCLUDED — NEVER OPTIMIZE</span>
+				<span className="excl-label">{i18n.t("priorities.excluded")}</span>
 				<button
 					className={`excl-add${adding ? " active" : ""}`}
 					onClick={() => setAdding((a) => !a)}
 				>
-					<Plus size={15} strokeWidth={2} /> Add exclusion
+					<Plus size={15} strokeWidth={2} /> {i18n.t("priorities.addExclusion")}
 				</button>
 			</div>
 
@@ -82,7 +83,7 @@ export default function ExclusionList({ items, onChange }: ExclusionListProps) {
 							className="excl-input"
 							autoFocus
 							value={query}
-							placeholder="Search apps or processes to exclude…"
+							placeholder={i18n.t("priorities.exclusionSearch")}
 							onChange={(e) => setQuery(e.target.value)}
 							onBlur={() => setTimeout(() => setAdding(false), 120)}
 						/>
@@ -92,7 +93,7 @@ export default function ExclusionList({ items, onChange }: ExclusionListProps) {
 						<ul className="excl-results">
 							{matches.length === 0 ? (
 								<li className="excl-results-empty">
-									No running process matches “{query.trim()}”.
+									{i18n.t("priorities.noMatch", { query: query.trim() })}
 								</li>
 							) : (
 								matches.map((m) => (
@@ -121,7 +122,7 @@ export default function ExclusionList({ items, onChange }: ExclusionListProps) {
 						<div className="excl-text">
 							<span className="excl-name">{p.name}</span>
 							<span className="excl-sub">
-								excluded — never throttled or suspended
+								{i18n.t("priorities.excludedDescription")}
 							</span>
 						</div>
 						<button
@@ -129,7 +130,7 @@ export default function ExclusionList({ items, onChange }: ExclusionListProps) {
 							onClick={() => remove(i)}
 							aria-label={`Remove ${p.name}`}
 						>
-							<X size={15} strokeWidth={2} /> Remove
+							<X size={15} strokeWidth={2} /> {i18n.t("priorities.remove")}
 						</button>
 					</li>
 				))}
@@ -145,7 +146,7 @@ export default function ExclusionList({ items, onChange }: ExclusionListProps) {
 							<span className="excl-sub">{note}</span>
 						</div>
 						<span className="excl-protected">
-							<Lock size={13} strokeWidth={2} /> Protected
+							<Lock size={13} strokeWidth={2} /> {i18n.t("priorities.protected")}
 						</span>
 					</li>
 				))}

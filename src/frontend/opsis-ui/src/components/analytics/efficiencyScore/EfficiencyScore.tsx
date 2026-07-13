@@ -1,4 +1,5 @@
 import "./EfficiencyScore.css";
+import i18n from "../../../i18n";
 
 interface SubScore {
 	label: string;
@@ -12,7 +13,7 @@ interface EfficiencyScoreProps {
 	subScores?: SubScore[];
 }
 
-const DEFAULT_SUBS = ["CPU", "RAM", "Thermal", "I/O", "Responsiveness"];
+const DEFAULT_SUBS = () => ["CPU", "RAM", i18n.t("analyticsExtra.thermal"), "I/O", i18n.t("analyticsExtra.responsiveness")];
 
 function smoothPath(points: { x: number; y: number }[]) {
 	if (points.length < 2) return "";
@@ -39,7 +40,7 @@ export default function EfficiencyScore({
 }: EfficiencyScoreProps) {
 	const hasScore = score !== undefined;
 	const hasHistory = history.length >= 2;
-	const subs: SubScore[] = subScores ?? DEFAULT_SUBS.map((label) => ({ label }));
+	const subs: SubScore[] = subScores ?? DEFAULT_SUBS().map((label) => ({ label }));
 
 	const width = 520;
 	const height = 90;
@@ -65,9 +66,9 @@ export default function EfficiencyScore({
 
 			<div className="eff-head">
 				<div className="eff-titles">
-					<span className="eff-label">Opsis Efficiency Score</span>
+					<span className="eff-label">{i18n.t("analytics.efficiency")}</span>
 					<span className="eff-sub">
-						Composite of all metrics — higher is better
+						{i18n.t("analyticsExtra.compositeDescription")}
 					</span>
 				</div>
 				<div className="eff-scoreblock">
@@ -76,7 +77,7 @@ export default function EfficiencyScore({
 						<span className="eff-max">/100</span>
 					</span>
 					<span className={`eff-delta${hasScore ? "" : " nodata"}`}>
-						{hasScore ? delta ?? "" : "no data"}
+						{hasScore ? delta ?? "" : i18n.t("analyticsExtra.noData")}
 					</span>
 				</div>
 			</div>
@@ -107,7 +108,7 @@ export default function EfficiencyScore({
 					</svg>
 				) : (
 					<div className="eff-trend-empty">
-						Score history will appear here
+						{i18n.t("analyticsExtra.scoreHistory")}
 					</div>
 				)}
 			</div>

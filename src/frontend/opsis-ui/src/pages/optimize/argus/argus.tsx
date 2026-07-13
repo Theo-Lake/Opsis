@@ -1,8 +1,10 @@
 import AppLayout from "../../../components/layout/appLayout/AppLayout";
 import StatCard from "../../../components/general/statCard/StatCard";
 import "./argus.css";
+import { useTranslation } from "react-i18next";
 import ArgusTab from "../../../components/argus/argusTab/argusTab";
 import { useArgusMetrics } from "../../../hooks/useArgus";
+import { useMaturity } from "../../../hooks/useAnalytics";
 import IsolationForest from "../../../components/argus/isolationForest/IsolationForest";
 import ActivityFeed from "../../../components/general/activityFeed/ActivityFeed";
 import Recommendations from "../../../components/argus/recommendations/Recommendations";
@@ -14,7 +16,9 @@ function formatRam(mb: number): string {
 }
 
 export default function Argus() {
+	const { t } = useTranslation();
 	const metrics = useArgusMetrics();
+	const maturity = useMaturity();
 
 	return (
 		<AppLayout title="Argus">
@@ -23,31 +27,37 @@ export default function Argus() {
 					<ArgusTab />
 				</div>
 				{/* Cold-start note: Argus needs data to get efficient; Argus-off time builds the
-				    baseline for the Analytics with/without graphs. TODO(logic): feed real maturity. */}
-				<MaturityMeter compact />
+				    baseline for the Analytics with/without graphs. Same source as the Analytics page. */}
+				<MaturityMeter
+					compact
+					percentReady={maturity?.percentReady}
+					daysOfData={maturity?.daysOfData}
+					baselineHours={maturity?.baselineHours}
+					confidence={maturity?.confidence}
+				/>
 				<div className="stat-row">
 					<StatCard
-						title="Actions Today"
+						title={t("argus.actionsToday")}
 						value={metrics ? `${metrics.actionsToday}` : undefined}
-						subtitle="interventions today"
+						subtitle={t("argus.interventions")}
 						color="#3b82f6"
 					/>
 					<StatCard
-						title="Accuracy"
+						title={t("argus.accuracy")}
 						value={metrics ? `${metrics.accuracy}%` : undefined}
-						subtitle="model precision"
+						subtitle={t("argus.precision")}
 						color="#a855f7"
 					/>
 					<StatCard
-						title="RAM Reclaimed"
+						title={t("argus.ramReclaimed")}
 						value={metrics ? formatRam(metrics.ramReclaimedMb) : undefined}
-						subtitle="from frozen apps"
+						subtitle={t("argus.frozenApps")}
 						color="#22c55e"
 					/>
 					<StatCard
-						title="Spikes Caught"
+						title={t("argus.spikes")}
 						value={metrics ? `${metrics.spikesCaught}` : undefined}
-						subtitle="caught before peak"
+						subtitle={t("argus.beforePeak")}
 						color="#f5a524"
 					/>
 				</div>

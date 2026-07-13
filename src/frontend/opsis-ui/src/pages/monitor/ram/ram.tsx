@@ -10,6 +10,7 @@ import PageFileCard from "../../../components/ram/pageFileCard/PageFileCard";
 import TopRamConsumers from "../../../components/ram/topRamConsumers/TopRamConsumers";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import "./ram.css";
+import { useTranslation } from "react-i18next";
 
 interface RamStats {
 	avg1hr: number | null;
@@ -33,6 +34,7 @@ function formatPeakTime(iso: string | null | undefined) {
 let ramUsageHistory: RamSnapshot[] = [];
 
 export default function RAM() {
+	const { t } = useTranslation();
 	const { telemetry } = useTelemetry();
 
 	const historyRef = useRef<RamSnapshot[]>(ramUsageHistory);
@@ -90,9 +92,9 @@ export default function RAM() {
 				{/* Top row — 4 stat cards horizontally */}
 				<div className="ram-stat-row">
 					<StatCard
-						title="AVAILABLE"
+						title={t("monitor.ram.available")}
 						value={ram ? `${availableGb.toFixed(1)} GB` : undefined}
-						subtitle="free to allocate"
+						subtitle={t("monitor.ram.free")}
 						color={
 							availableGb < 2
 								? "#ef4444"
@@ -102,7 +104,7 @@ export default function RAM() {
 						}
 					/>
 					<StatCard
-						title="AVG"
+						title={t("monitor.ram.average")}
 						value={
 							avg1hr != null ? `${avg1hr.toFixed(0)}%` : undefined
 						}
@@ -110,7 +112,7 @@ export default function RAM() {
 						color="#cbd5e1"
 					/>
 					<StatCard
-						title="PEAK TODAY"
+						title={t("monitor.ram.peak")}
 						value={peak != null ? `${peak.toFixed(0)}%` : undefined}
 						subtitle={formatPeakTime(stats?.peakTimestamp)}
 						color="#f59e0b"
@@ -133,7 +135,7 @@ export default function RAM() {
 								totalGb={totalGb}
 							/>
 							<div className="ram-pressure-info">
-								<span className="ram-pressure-label">MEMORY USAGE</span>
+								<span className="ram-pressure-label">{t("monitor.ram.memoryUsage")}</span>
 								<span className="ram-pressure-value">{usedGb.toFixed(1)} GB</span>
 								<span className="ram-pressure-sub">used of {totalGb.toFixed(0)} GB total</span>
 							</div>
@@ -158,11 +160,11 @@ export default function RAM() {
 
 				<AllocationMap
 					segments={[
-						{ label: "Apps", value: appsGb, color: "#22c55e" },
-						{ label: "Cache", value: cacheGb, color: "#3b82f6" },
-						{ label: "System", value: kernelGb, color: "#a855f7" },
+						{ label: t("monitor.ram.apps"), value: appsGb, color: "#22c55e" },
+						{ label: t("monitor.ram.cache"), value: cacheGb, color: "#3b82f6" },
+						{ label: t("monitor.ram.system"), value: kernelGb, color: "#a855f7" },
 						{
-							label: "Free",
+							label: t("monitor.ram.freeSegment"),
 							value: availableGb,
 							color: "rgba(255,255,255,0.15)",
 						},

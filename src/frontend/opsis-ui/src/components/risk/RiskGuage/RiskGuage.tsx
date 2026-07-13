@@ -1,5 +1,6 @@
 import React from "react";
 import "./RiskGuage.css";
+import { useTranslation } from "react-i18next";
 
 interface RiskGaugeProps {
 	percentage?: number; // 0-100 overall risk; undefined = no data
@@ -17,6 +18,7 @@ const RiskGauge: React.FC<RiskGaugeProps> = ({
 	activeVectors,
 	recommendation,
 }) => {
+	const { t } = useTranslation();
 	const radius = 26;
 	const circumference = 2 * Math.PI * radius;
 	const hasData = percentage !== undefined;
@@ -24,11 +26,11 @@ const RiskGauge: React.FC<RiskGaugeProps> = ({
 
 	return (
 		<div className="gauge-card">
-			<span className="gauge-label">Current Risk Level</span>
+			<span className="gauge-label">{t("risk.current")}</span>
 
 			<div className="gauge-body">
 				<div className="ring-container">
-					<svg width="64" height="64" viewBox="0 0 64 64">
+					<svg viewBox="0 0 64 64">
 						<circle cx="32" cy="32" r={radius} className="ring-bg" />
 						{hasData && (
 							<circle
@@ -42,15 +44,16 @@ const RiskGauge: React.FC<RiskGaugeProps> = ({
 							/>
 						)}
 					</svg>
-				</div>
 
-				<div className="gauge-readout">
-					<span className={`gauge-value${hasData ? "" : " nodata"}`}>
-						{hasData ? `${percentage}%` : "—"}
-					</span>
-					<span className="gauge-sublabel">
-						{hasData ? label ?? "" : "no data"}
-					</span>
+					{/* Value + label centered inside the ring. */}
+					<div className="ring-center">
+						<span className={`gauge-value${hasData ? "" : " nodata"}`}>
+							{hasData ? `${percentage}%` : "—"}
+						</span>
+						<span className="gauge-sublabel">
+							{hasData ? label ?? "" : "no data"}
+						</span>
+					</div>
 				</div>
 			</div>
 

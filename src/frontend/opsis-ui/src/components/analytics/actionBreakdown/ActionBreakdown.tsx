@@ -1,4 +1,5 @@
 import "./ActionBreakdown.css";
+import i18n from "../../../i18n";
 
 export interface ActionSegment {
 	label: string; // e.g. "Throttled", "Suspended", "Killed"
@@ -62,7 +63,7 @@ export default function ActionBreakdown({
 					</svg>
 					<div className="brk-center">
 						<span className="brk-total">{hasData ? total : "—"}</span>
-						<span className="brk-total-label">actions</span>
+						<span className="brk-total-label">{i18n.t("analytics.actions")}</span>
 					</div>
 				</div>
 
@@ -79,7 +80,7 @@ export default function ActionBreakdown({
 							</div>
 						))
 					) : (
-						<span className="brk-empty">No actions yet</span>
+						<span className="brk-empty">{i18n.t("analytics.noActions")}</span>
 					)}
 				</div>
 			</div>

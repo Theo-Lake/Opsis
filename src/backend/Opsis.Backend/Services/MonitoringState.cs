@@ -34,4 +34,28 @@ public class MonitoringState
 
     public void SetExclusions(IEnumerable<string> names) =>
         _exclusions = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+
+    // "Threats neutralized today" for the Risk page: how many processes Argus killed or suspended
+    // today (UTC). In-memory only - it's a live dashboard stat, not worth a table/write per event;
+    // it resets at midnight and on restart.
+    private readonly object _threatsLock = new();
+    private int _threatsNeutralizedToday;
+    private DateOnly _threatsDay = DateOnly.FromDateTime(DateTime.UtcNow);
+
+    public int ThreatsNeutralizedToday
+    {
+        get { lock (_threatsLock) { RollThreatsDay(); return _threatsNeutralizedToday; } }
+    }
+
+    // Called from ProcessManager when a kill/suspend actually executes.
+    public void RecordThreatNeutralized()
+    {
+        lock (_threatsLock) { RollThreatsDay(); _threatsNeutralizedToday++; }
+    }
+
+    private void RollThreatsDay()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        if (today != _threatsDay) { _threatsDay = today; _threatsNeutralizedToday = 0; }
+    }
 }

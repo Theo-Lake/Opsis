@@ -1,4 +1,5 @@
 import "./WinsTable.css";
+import i18n from "../../../i18n";
 
 export interface WinRow {
 	name: string; // process/app name
@@ -26,9 +27,9 @@ export default function WinsTable({
 			<div className="wins-table">
 				<div className="wins-head">
 					<span className="wins-col rank">#</span>
-					<span className="wins-col app">App</span>
-					<span className="wins-col num">Actions</span>
-					<span className="wins-col num">RAM Freed</span>
+					<span className="wins-col app">{i18n.t("analytics.app")}</span>
+					<span className="wins-col num">{i18n.t("common.actions")}</span>
+					<span className="wins-col num">{i18n.t("analytics.ramFreed")}</span>
 				</div>
 
 				{hasData ? (
@@ -41,7 +42,7 @@ export default function WinsTable({
 						</div>
 					))
 				) : (
-					<div className="wins-empty">No optimisations yet</div>
+					<div className="wins-empty">{i18n.t("analytics.noOptimisations")}</div>
 				)}
 			</div>
 		</div>

@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react";
 import "./dbTable.css";
+import { useTranslation } from "react-i18next";
 
 // ─── Types ─────────────────────────────────────────────────────────
 
@@ -99,6 +100,7 @@ const TableSelector: React.FC<TableSelectorProps> = ({
 	activeTable,
 	onChange,
 }) => {
+	const { t } = useTranslation();
 	const totalRows = tables.reduce((sum, t) => sum + t.rowCount, 0);
 
 	return (
@@ -110,11 +112,11 @@ const TableSelector: React.FC<TableSelectorProps> = ({
 				</div>
 				<div className="dbv-selector__stats">
 					<div className="dbv-stat">
-						<span className="dbv-stat__label">Tables</span>
+						<span className="dbv-stat__label">{t("database.tables")}</span>
 						<span className="dbv-stat__value">{tables.length}</span>
 					</div>
 					<div className="dbv-stat">
-						<span className="dbv-stat__label">Rows</span>
+						<span className="dbv-stat__label">{t("database.rows")}</span>
 						<span className="dbv-stat__value">
 							{totalRows.toLocaleString()}
 						</span>
@@ -140,7 +142,7 @@ const TableSelector: React.FC<TableSelectorProps> = ({
 							{table.name}
 						</span>
 						<span className="dbv-table-btn__count">
-							{table.rowCount.toLocaleString()} rows
+							{t("database.rowCount", { count: table.rowCount.toLocaleString() })}
 						</span>
 					</button>
 				))}
@@ -158,6 +160,7 @@ interface DataTableProps {
 }
 
 const DataTable: React.FC<DataTableProps> = ({ table, rows, pageSize }) => {
+	const { t } = useTranslation();
 	const [page, setPage] = useState(1);
 	const [sortKey, setSortKey] = useState<string | null>(null);
 	const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -204,10 +207,10 @@ const DataTable: React.FC<DataTableProps> = ({ table, rows, pageSize }) => {
 					<span className="dbv-table-header__icon">⊞</span>
 					<span className="dbv-table-header__name">{table.name}</span>
 					<span className="dbv-table-header__count">
-						{table.rowCount.toLocaleString()} rows
+						{t("database.rowCount", { count: table.rowCount.toLocaleString() })}
 					</span>
 				</div>
-				<button className="dbv-table-header__export">📥 Export</button>
+				<button className="dbv-table-header__export">📥 {t("database.export")}</button>
 			</div>
 
 			<div className="dbv-table-scroll">
@@ -243,7 +246,7 @@ const DataTable: React.FC<DataTableProps> = ({ table, rows, pageSize }) => {
 									className="dbv-empty"
 									colSpan={table.columns.length + 1}
 								>
-									No data yet
+									{t("database.noData")}
 								</td>
 							</tr>
 						)}
@@ -290,16 +293,14 @@ const DataTable: React.FC<DataTableProps> = ({ table, rows, pageSize }) => {
 			<div className="dbv-table-footer">
 				<span className="dbv-table-footer__info">
 					{rows.length === 0 ? (
-						"No rows yet"
+						t("database.noRows")
 					) : (
 						<>
-							Showing{" "}
-							<strong>
-								{startIdx + 1}–{endIdx}
-							</strong>{" "}
-							of{" "}
-							<strong>{table.rowCount.toLocaleString()}</strong>{" "}
-							rows
+							{t("database.showing", {
+								start: startIdx + 1,
+								end: endIdx,
+								total: table.rowCount.toLocaleString(),
+							})}
 						</>
 					)}
 				</span>
