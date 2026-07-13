@@ -1,17 +1,20 @@
 import React from "react";
 import "./RiskTrendGraph.css";
 import { useTranslation } from "react-i18next";
+import LoadingWheel from "../../general/loadingWheel/LoadingWheel";
 
 interface RiskTrendGraphProps {
 	data?: number[]; // aggregate risk score per day (0-100)
 	labels?: string[]; // one label per point, e.g. ["Mon", ... "Sun"]
 	deltaLabel?: string; // week-over-week change, e.g. "+18% this week"
+	loading?: boolean;
 }
 
 const RiskTrendGraph: React.FC<RiskTrendGraphProps> = ({
 	data = [],
 	labels = [],
 	deltaLabel,
+	loading = false,
 }) => {
 	const { t } = useTranslation();
 	const width = 600;
@@ -56,7 +59,7 @@ const RiskTrendGraph: React.FC<RiskTrendGraphProps> = ({
 			</div>
 
 			<div className="chart-area">
-				{hasData ? (
+				{loading ? <LoadingWheel /> : hasData ? (
 					<>
 						<div className="chart-plot">
 							<div className="y-axis">

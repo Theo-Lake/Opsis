@@ -1,6 +1,7 @@
 import React from "react";
 import "./RiskHeatMap.css";
 import { useTranslation } from "react-i18next";
+import LoadingWheel from "../../general/loadingWheel/LoadingWheel";
 
 // ─── Color mapping for each intensity level ───
 // Values: 0 = none, 1 = low, 2 = medium, 3 = high, 4 = critical
@@ -22,10 +23,11 @@ const LEGEND_SCALE = [
 
 interface HeatmapProps {
 	data?: number[]; // 28 daily intensities (4 weeks x 7 days), each 0-4
+	loading?: boolean;
 }
 
 // TODO(logic): pass 28 daily risk-activity intensities (0=none .. 4=critical). No data = empty state.
-const Heatmap: React.FC<HeatmapProps> = ({ data = [] }) => {
+const Heatmap: React.FC<HeatmapProps> = ({ data = [], loading = false }) => {
 	const { t } = useTranslation();
 	const hasData = data.length > 0;
 
@@ -41,7 +43,7 @@ const Heatmap: React.FC<HeatmapProps> = ({ data = [] }) => {
 			</div>
 
 			{/* Grid */}
-			{hasData ? (
+			{loading ? <LoadingWheel /> : hasData ? (
 				<div className="heatmap">
 					{data.map((intensity, index) => (
 						<div

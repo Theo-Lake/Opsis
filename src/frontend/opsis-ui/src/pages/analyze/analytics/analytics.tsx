@@ -14,10 +14,13 @@ import {
 	useSeries,
 	useDistribution,
 	useMaturity,
+	useEfficiency,
+	useImpact,
 	type Series,
 } from "../../../hooks/useAnalytics";
 import "./analytics.css";
 import { useTranslation } from "react-i18next";
+import { useState } from "react";
 
 // FRONTEND ONLY - no-data scaffold. Analytics is the historic PROOF page: aggregated, cumulative
 // trends of what Opsis has done over time (Argus shows the live "now"; this shows the story).
@@ -44,6 +47,17 @@ function fmtBytes(b: number): string {
 	return `${b} B`;
 }
 
+function cpuTimeDisplay(seconds: number) {
+	if (seconds < 60) return { divisor: 1, unit: "s", value: seconds };
+	if (seconds < 3600) return { divisor: 60, unit: "min", value: seconds / 60 };
+	return { divisor: 3600, unit: "h", value: seconds / 3600 };
+}
+
+function fmtCpuTime(seconds: number): string {
+	const display = cpuTimeDisplay(seconds);
+	return `${display.value.toFixed(display.value < 10 ? 1 : 0)} ${display.unit}`;
+}
+
 // "-24% avg" style label from a series' with/without averages.
 function diffLabel(s: Series | null, suffix: string): string | undefined {
 	if (!s || s.withAvg == null || s.withoutAvg == null || s.withoutAvg === 0)
@@ -53,12 +67,26 @@ function diffLabel(s: Series | null, suffix: string): string | undefined {
 
 export default function Analytics() {
 	const { t } = useTranslation();
+	const [impactRange, setImpactRange] = useState<"1W" | "1M" | "All">("All");
 	const comparison = useComparison();
 	const cpuSeries = useSeries("cpu");
 	const ramSeries = useSeries("ram");
 	const cpuDist = useDistribution("cpu");
 	const ramDist = useDistribution("ram");
 	const maturity = useMaturity();
+	const efficiency = useEfficiency();
+	const impact = useImpact(impactRange.toLowerCase() as "1w" | "1m" | "all");
+	const subScoreLabel = (label: string) =>
+		label === "Thermal" ? t("analyticsExtra.thermal")
+			: label === "Responsiveness" ? t("analyticsExtra.responsiveness") : label;
+	const actionLabel = (type: string) => t(`analyticsExtra.action.${type}`, { defaultValue: type });
+	const actionColor = (type: string) => ({ priorityReduced: "#3b82f6", throttled: "#a855f7", suspended: "#f59e0b", killed: "#ef4444" }[type] ?? "#64748b");
+	const efficiencyDelta = efficiency?.deltaPoints == null ? undefined
+		: t("analyticsExtra.delta", { count: efficiency.deltaPoints, sign: efficiency.deltaPoints >= 0 ? "+" : "" });
+	const cpuSecondsSaved = impact?.cpuSecondsSaved
+		?? (impact?.cpuHistory.length ? impact.cpuHistory.reduce((sum, x) => sum + x.value, 0) * 3600 : undefined)
+		?? (impact?.cpuHoursSaved != null ? impact.cpuHoursSaved * 3600 : undefined);
+	const cpuTime = cpuTimeDisplay(cpuSecondsSaved ?? 0);
 
 	// Map a backend metric to the ComparisonTile's real-value props.
 	const tile = (key: string, fallbackLabel: string) => {
@@ -79,15 +107,20 @@ export default function Analytics() {
 			<div className="analytics-page">
 				<div className="stat-row">
 					{/* TODO(logic): all-time / range aggregates from the Argus action ledger + history. */}
-					<StatCard title={t("analytics.totalActions")} />
-					<StatCard title={t("analytics.ramReclaimed")} />
-					<StatCard title={t("analytics.cpuSaved")} />
-					<StatCard title={t("analytics.efficiency")} />
+					<StatCard title={t("analytics.totalActions")} value={impact ? fmtCount(impact.totalActions) : undefined} color="#3b82f6" />
+					<StatCard title={t("analytics.ramReclaimed")} value={impact ? fmtBytes(impact.totalRamFreedMb * 1024 ** 2) : undefined} color="#22c55e" />
+					<StatCard title={t("analyticsExtra.cpuTimeSaved")} value={cpuSecondsSaved != null ? fmtCpuTime(cpuSecondsSaved) : undefined} color="#a855f7" />
+					<StatCard title={t("analyticsExtra.appsOptimized")} value={impact?.appsOptimized != null ? fmtCount(impact.appsOptimized) : undefined} color="#f59e0b" />
 				</div>
 
 				{/* Hero: the composite score, its breakdown, and its trend over time. */}
 				<div className="hero-row">
-					<EfficiencyScore />
+					<EfficiencyScore
+						score={efficiency?.score ?? undefined}
+						delta={efficiencyDelta}
+						history={efficiency?.history ?? []}
+						subScores={efficiency?.subScores.map(s => ({ label: subScoreLabel(s.label), value: s.value ?? undefined }))}
+					/>
 				</div>
 
 				{/* Cold-start / maturity - also explains where the with/without baseline comes from. */}
@@ -197,21 +230,29 @@ export default function Analytics() {
 						subtitle={t("analytics.cumulative")}
 						unit="GB"
 						color="#22c55e"
+						total={impact ? (impact.totalRamFreedMb / 1024).toFixed(1) : undefined}
+						data={impact?.ramHistory.map(x => ({ label: x.label, value: x.value / 1024 }))}
 						totalCaption={t("analytics.reclaimedSinceInstall")}
+						activeRange={impactRange}
+						onRangeChange={r => setImpactRange(r as "1W" | "1M" | "All")}
 					/>
 					<HistoryChart
 						title={t("analytics.cpuOptimised")}
 						subtitle={t("analytics.savedPerDay")}
-						unit="CPU-hrs"
+						unit={cpuTime.unit}
 						color="#3b82f6"
+						total={cpuSecondsSaved != null ? (cpuSecondsSaved / cpuTime.divisor).toFixed(cpuTime.value < 10 ? 1 : 0) : undefined}
+						data={impact?.cpuHistory.map(x => ({ label: x.label, value: x.value * 3600 / cpuTime.divisor }))}
 						totalCaption={t("analytics.savedThisPeriod")}
+						activeRange={impactRange}
+						onRangeChange={r => setImpactRange(r as "1W" | "1M" | "All")}
 					/>
 				</div>
 
 				<div className="breakdown-row">
 					{/* TODO(logic): action-type counts + top tamed processes from the ledger. */}
-					<ActionBreakdown title={t("analytics.actionBreakdown")} />
-					<WinsTable title={t("analytics.biggestWins")} />
+					<ActionBreakdown title={t("analytics.actionBreakdown")} segments={impact?.actions.map(x => ({ label: actionLabel(x.type), value: x.count, color: actionColor(x.type) }))} />
+					<WinsTable title={t("analytics.biggestWins")} rows={impact?.wins.map(x => ({ name: x.name, actions: x.actions, ramFreed: fmtBytes(x.ramFreedMb * 1024 ** 2) }))} />
 				</div>
 			</div>
 		</AppLayout>

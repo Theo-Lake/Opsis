@@ -1,6 +1,7 @@
 import React from "react";
 import "./RiskPlist.css";
 import { useTranslation } from "react-i18next";
+import LoadingWheel from "../../general/loadingWheel/LoadingWheel";
 
 export interface RiskProcess {
 	id: string;
@@ -35,11 +36,12 @@ const LEVEL_CONFIG = {
 
 interface RiskProcessListProps {
 	processes?: RiskProcess[];
+	loading?: boolean;
 }
 
 // TODO(logic): pass live processes whose riskScore is over the flag threshold (from telemetry).
 // No processes = clean, so the empty state reads as "all clear".
-const RiskProcessList: React.FC<RiskProcessListProps> = ({ processes = [] }) => {
+const RiskProcessList: React.FC<RiskProcessListProps> = ({ processes = [], loading = false }) => {
 	const { t } = useTranslation();
 	return (
 		<div className="risk-proc-card">
@@ -51,7 +53,7 @@ const RiskProcessList: React.FC<RiskProcessListProps> = ({ processes = [] }) => 
 				<span className="badge-red">{t("risk.realTime")}</span>
 			</div>
 
-			{processes.length === 0 ? (
+			{loading ? <LoadingWheel /> : processes.length === 0 ? (
 				<div className="risk-empty">{t("risk.noHighRisk")}</div>
 			) : (
 				processes.map((proc) => {

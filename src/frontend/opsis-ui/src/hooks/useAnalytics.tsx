@@ -1,38 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCachedJson } from "./useCachedJson";
 
 const API = "http://localhost:5000/api/analytics";
-
-// Last value per URL, kept for the session so a remount (e.g. navigating back to Analytics) shows
-// it instantly while the fresh one loads in the background - stale-while-revalidate.
-const cache = new Map<string, unknown>();
-
-// Fetch JSON with retry-until-up + periodic refresh. Shared by every analytics hook.
-function useJson<T>(url: string): T | null {
-	const [data, setData] = useState<T | null>(
-		() => (cache.get(url) as T | undefined) ?? null,
-	);
-	useEffect(() => {
-		let stopped = false;
-		const load = (retry: boolean) =>
-			fetch(url)
-				.then((r) => (r.ok ? r.json() : Promise.reject()))
-				.then((d) => {
-					if (stopped) return;
-					cache.set(url, d); // keep for the next remount
-					setData(d);
-				})
-				.catch(() => {
-					if (!stopped && retry) setTimeout(() => load(true), 3000);
-				});
-		load(true);
-		const id = setInterval(() => load(false), 60000);
-		return () => {
-			stopped = true;
-			clearInterval(id);
-		};
-	}, [url]);
-	return data;
-}
 
 export interface CompMetric {
 	key: string;
@@ -53,7 +21,7 @@ export interface Comparison {
 	dataOn?: DataAmount;
 	dataOff?: DataAmount;
 }
-export const useComparison = () => useJson<Comparison>(`${API}/comparison`);
+export const useComparison = () => useCachedJson<Comparison>(`${API}/comparison`);
 
 export interface Series {
 	labels: string[];
@@ -63,7 +31,7 @@ export interface Series {
 	withoutAvg: number | null;
 }
 export const useSeries = (metric: "cpu" | "ram") =>
-	useJson<Series>(`${API}/series?metric=${metric}`);
+	useCachedJson<Series>(`${API}/series?metric=${metric}`);
 
 export interface Distribution {
 	binLabels: string[];
@@ -71,7 +39,7 @@ export interface Distribution {
 	withoutBins: number[];
 }
 export const useDistribution = (metric: "cpu" | "ram") =>
-	useJson<Distribution>(`${API}/distribution?metric=${metric}`);
+	useCachedJson<Distribution>(`${API}/distribution?metric=${metric}`);
 
 export interface Maturity {
 	percentReady: number;
@@ -79,4 +47,26 @@ export interface Maturity {
 	baselineHours: number;
 	confidence: string;
 }
-export const useMaturity = () => useJson<Maturity>(`${API}/maturity`);
+export const useMaturity = () => useCachedJson<Maturity>(`${API}/maturity`);
+
+export interface Efficiency {
+	score: number | null;
+	deltaPoints: number | null;
+	history: number[];
+	subScores: { label: string; value: number | null }[];
+}
+export const useEfficiency = () => useCachedJson<Efficiency>(`${API}/efficiency`);
+
+export interface Impact {
+	totalActions: number;
+	appsOptimized: number;
+	totalRamFreedMb: number;
+	cpuSecondsSaved: number;
+	cpuHoursSaved: number | null;
+	ramHistory: { label: string; value: number }[];
+	cpuHistory: { label: string; value: number }[];
+	actions: { type: string; count: number }[];
+	wins: { name: string; actions: number; ramFreedMb: number }[];
+}
+export const useImpact = (range: "1w" | "1m" | "all" = "all") =>
+	useCachedJson<Impact>(`${API}/impact?range=${range}`);

@@ -91,6 +91,16 @@ public static class SchemaEnsurer
             """);
         Execute(conn, "INSERT OR IGNORE INTO DatabaseOptimizationStates (Id, Status) VALUES (1, 'idle');");
 
+        Execute(conn, """
+            CREATE TABLE IF NOT EXISTS ArgusActionDaily (
+                Day TEXT NOT NULL, ProcessName TEXT NOT NULL, ActionType TEXT NOT NULL,
+                Count INTEGER NOT NULL, RamFreedMb REAL NOT NULL,
+                CpuSecondsSaved REAL NOT NULL, PredictedCount INTEGER NOT NULL,
+                PRIMARY KEY (Day, ProcessName, ActionType)
+            );
+            """);
+        Execute(conn, "CREATE INDEX IF NOT EXISTS IX_ArgusActionDaily_Day ON ArgusActionDaily(Day);");
+
         Execute(conn, "CREATE INDEX IF NOT EXISTS IX_ProcessReadings_NameTimestamp ON ProcessReadings(Name, Timestamp, ArgusEnabled);");
         Execute(conn, "CREATE INDEX IF NOT EXISTS IX_ProcessReadings_Retention ON ProcessReadings(Timestamp, IsSuspicious, RiskScore);");
     }

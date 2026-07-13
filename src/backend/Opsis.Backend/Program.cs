@@ -45,6 +45,7 @@ builder.Services.AddSingleton<GpuService>();
 builder.Services.AddSingleton<ActionConfirmation>();
 builder.Services.AddSingleton<ArgusFeed>();
 builder.Services.AddSingleton<ArgusMetrics>();
+builder.Services.AddSingleton<ArgusActionHistory>();
 builder.Services.AddSingleton<SystemActivityService>();
 builder.Services.AddSingleton<DbStatsService>();
 builder.Services.AddSingleton<DatabaseOptimizationService>();

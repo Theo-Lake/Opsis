@@ -18,7 +18,8 @@ export default function WinsTable({
 	title = "Biggest Wins",
 	rows = [],
 }: WinsTableProps) {
-	const hasData = rows.length > 0;
+	const visibleRows = rows.slice(0, 5);
+	const hasData = visibleRows.length > 0;
 
 	return (
 		<div className="wins-card">
@@ -33,9 +34,13 @@ export default function WinsTable({
 				</div>
 
 				{hasData ? (
-					rows.map((row, i) => (
+					visibleRows.map((row, i) => (
 						<div className="wins-row" key={row.name}>
-							<span className="wins-col rank">{i + 1}</span>
+							<span className="wins-col rank">
+								<span className={`wins-rank-badge${i < 3 ? ` podium podium-${i + 1}` : ""}`}>
+									{i + 1}
+								</span>
+							</span>
 							<span className="wins-col app">{row.name}</span>
 							<span className="wins-col num">{row.actions}</span>
 							<span className="wins-col num">{row.ramFreed}</span>

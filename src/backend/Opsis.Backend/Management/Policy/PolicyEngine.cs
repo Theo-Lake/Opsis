@@ -14,6 +14,7 @@ public class PolicyEngine : IPolicyEngine
     private readonly ProcessCache _processCache;
     private readonly ArgusFeed _feed;
     private readonly ArgusMetrics _metrics;
+    private readonly ArgusActionHistory _actionHistory;
     private readonly MonitoringState _monitoring;   // user's live Priorities/Exclusions config
 
     private const int HOLD = 3;     // ticks to hold a rung before escalating - lets it take effect
@@ -43,6 +44,9 @@ public class PolicyEngine : IPolicyEngine
     // Concurrent: Evaluate writes on the tick thread, but denial rollbacks arrive minutes later
     // on a thread-pool thread when the user answers the popup.
     private readonly ConcurrentDictionary<int, (Level level, int badTicks, int cleanTicks)> _state = new();
+    private sealed record CpuIntervention(string ProcessName, string ActionType,
+        double ExpectedCpu, DateTime LastSampleAt, double CpuSecondsSaved);
+    private readonly ConcurrentDictionary<int, CpuIntervention> _cpuInterventions = new();
 
     // PIDs we've boosted for user-ranked apps -> the class we applied. Tracked so we can restore
     // the original priority when the app is un-ranked, exits, or Argus is turned off, and re-tier
@@ -54,7 +58,7 @@ public class PolicyEngine : IPolicyEngine
     private readonly ConcurrentDictionary<int, byte> _demoted = new();
     private bool _focusWasOn;   // last tick's "priorities set" state - drives the one-shot feed item
 
-    public PolicyEngine(ILogger<PolicyEngine> logger, IProcessManager processManager, ProcessAnalyzer processAnalyzer, ProcessCache processCache, ArgusFeed feed, ArgusMetrics metrics, MonitoringState monitoring)
+    public PolicyEngine(ILogger<PolicyEngine> logger, IProcessManager processManager, ProcessAnalyzer processAnalyzer, ProcessCache processCache, ArgusFeed feed, ArgusMetrics metrics, ArgusActionHistory actionHistory, MonitoringState monitoring)
     {
         _logger = logger;
         _processManager = processManager;
@@ -62,6 +66,7 @@ public class PolicyEngine : IPolicyEngine
         _processCache = processCache;
         _feed = feed;
         _metrics = metrics;
+        _actionHistory = actionHistory;
         _monitoring = monitoring;
     }
 
@@ -72,6 +77,8 @@ public class PolicyEngine : IPolicyEngine
         var snapshot = _processCache.Get();
         var riskById = snapshot.Select(_processAnalyzer.Analyze).ToDictionary(r => r.Pid);
         var ramById  = snapshot.ToDictionary(p => p.Pid, p => (double)p.RamUsage);
+        var cpuById  = snapshot.ToDictionary(p => p.Pid, p => (double)p.CpuUsage);
+        UpdateCpuSavings(cpuById);
 
         // Snapshot the user's config once per tick (volatile ref reads are cheap + consistent).
         var excluded    = _monitoring.Exclusions;
@@ -160,8 +167,9 @@ public class PolicyEngine : IPolicyEngine
                 
                 _logger.LogInformation("Argus killing process: {pid}", d.Pid);
                 _feed.Push($"Flagged {d.Name} as high risk", "misbehaving + suspicious - kill awaits your approval", "flag");
-                _ = _processManager.AIautomation("killProcess", d.Pid, ProcessPriorityClass.Normal,
+                var kill = _processManager.AIautomation("killProcess", d.Pid, ProcessPriorityClass.Normal,
                     $"{d.Name}: high-risk and misbehaving - kill requires your approval");
+                _ = RecordIfConfirmedAsync(kill, d.Pid, d.Name, ArgusActionTypes.Killed, d.Predicted);
                 _state.TryRemove(d.Pid, out _);
                 continue;                          // dead - don't also apply priority rungs to it
             }
@@ -172,17 +180,17 @@ public class PolicyEngine : IPolicyEngine
             {
                 var previous = level;
                 level = Level.Suspended; badTicks = 0;
-                Apply(d, level, previous, ramMb);
+                Apply(d, level, previous, ramMb, cpuById.GetValueOrDefault(d.Pid));
             }
             else if (level == Level.None)
             {
                 level = Level.BelowNormal; badTicks = 0;
-                Apply(d, level, Level.None, ramMb);
+                Apply(d, level, Level.None, ramMb, cpuById.GetValueOrDefault(d.Pid));
             }
             else if (badTicks >= HOLD && level < Level.Suspended)
             {
                 level++; badTicks = 0;
-                Apply(d, level, level - 1, ramMb);
+                Apply(d, level, level - 1, ramMb, cpuById.GetValueOrDefault(d.Pid));
             }
             else badTicks++;
 
@@ -190,7 +198,10 @@ public class PolicyEngine : IPolicyEngine
         }
 
         foreach (var pid in _state.Keys.Where(p => !live.Contains(p)).ToList())
+        {
             _state.TryRemove(pid, out _);          // forget exited processes
+            FlushCpuSavings(pid);
+        }
 
         // Release boosts that no longer apply: the app was un-ranked, exited, or dropped out of
         // this tick. Restores the priority it had before we raised it.
@@ -273,6 +284,7 @@ public class PolicyEngine : IPolicyEngine
             if (s.level == Level.Suspended)
                 _processManager.resumeProcessById(pid);
             _processManager.restorePriorityProcessById(pid);
+            FlushCpuSavings(pid);
             _logger.LogInformation("ArgusAI released {Pid} (was {Level})", pid, s.level);
         }
 
@@ -282,6 +294,8 @@ public class PolicyEngine : IPolicyEngine
             Unboost(pid);
         foreach (var pid in _demoted.Keys.ToList())
             Undemote(pid);
+        foreach (var pid in _cpuInterventions.Keys.ToList())
+            FlushCpuSavings(pid);
         _focusWasOn = false;
 
         if (held.Count > 0)
@@ -312,7 +326,7 @@ public class PolicyEngine : IPolicyEngine
     // Fire-and-forget from the tick loop's view (never waits on a human click), but the task's
     // result is tracked: if the user denies the popup, the ladder level is rolled back so the
     // state matches what actually happened to the process.
-    private void Apply(ProcessDiagnosis d, Level level, Level previous, double ramMb)
+    private void Apply(ProcessDiagnosis d, Level level, Level previous, double ramMb, double cpuUsage)
     {
         var reason = Reason(d, level);
         var action = level switch
@@ -321,12 +335,15 @@ public class PolicyEngine : IPolicyEngine
             Level.Idle        => _processManager.AIautomation("setPriorityProcess", d.Pid, ProcessPriorityClass.Idle, reason),
             _                 => _processManager.AIautomation("suspendProcess", d.Pid, ProcessPriorityClass.Normal, reason),
         };
-        _ = RollbackIfDeniedAsync(action, d.Pid, level, previous);
-
-        // Impact metrics: RAM counts only on the transition INTO Suspended (freezing the app);
-        // a spike is "caught" once, when the first rung lands on a still-clean-looking process.
         var ramFreed = level == Level.Suspended && previous != Level.Suspended ? ramMb : 0;
-        _metrics.RecordAction(d.Predicted, ramFreed, previous == Level.None);
+        var actionType = level switch
+        {
+            Level.BelowNormal => ArgusActionTypes.PriorityReduced,
+            Level.Idle => ArgusActionTypes.Throttled,
+            _ => ArgusActionTypes.Suspended,
+        };
+        _ = CompleteActionAsync(action, d.Pid, level, previous, d.Name, actionType,
+            d.Predicted, ramFreed, previous == Level.None, cpuUsage);
 
         var title = level switch
         {
@@ -357,7 +374,7 @@ public class PolicyEngine : IPolicyEngine
             action = _processManager.AIautomation("restorePriorityProcess", pid, ProcessPriorityClass.Normal,
                 "fully recovered - restoring original priority");
 
-        _ = RollbackIfDeniedAsync(action, pid, to, to + 1);  // denied recovery -> still at the higher rung
+        _ = CompleteRecoveryAsync(action, pid, to, to + 1);  // denied recovery -> still at the higher rung
 
         _feed.Push(to == Level.None ? $"Process {pid} fully recovered" : $"Easing restrictions on process {pid}",
             to == Level.None ? "original priority restored" : $"stable again - stepped down to {to}", "recovery");
@@ -365,16 +382,70 @@ public class PolicyEngine : IPolicyEngine
         _logger.LogInformation("ArgusAI stepped {Pid} down to {Level}", pid, to);
     }
 
-    // Runs whenever the popup is answered (or expires). Only rolls back if the ladder is still
-    // at the level this attempt set - if the process exited or moved on since, leave it alone.
-    private async Task RollbackIfDeniedAsync(Task<bool> action, int pid, Level attempted, Level revertTo)
+    private async Task CompleteActionAsync(Task<bool> action, int pid, Level attempted, Level revertTo,
+        string processName, string actionType, bool predicted, double ramFreedMb, bool newIntervention,
+        double expectedCpu)
     {
-        if (await action) return;
+        if (await action)
+        {
+            _metrics.RecordAction(predicted, ramFreedMb, newIntervention);
+            await _actionHistory.RecordAsync(processName, actionType, predicted, ramFreedMb);
+            _cpuInterventions.TryAdd(pid,
+                new CpuIntervention(processName, actionType, expectedCpu, DateTime.UtcNow, 0));
+            return;
+        }
+
         if (_state.TryGetValue(pid, out var s) && s.level == attempted)
         {
             _state[pid] = (revertTo, 0, 0);
             _feed.Push($"You denied the action on process {pid}", $"rolled back to {revertTo}", "denied");
             _logger.LogInformation("ArgusAI {Pid}: action denied - level rolled back to {Level}", pid, revertTo);
         }
+    }
+
+    private async Task RecordIfConfirmedAsync(Task<bool> action, int pid, string processName, string actionType, bool predicted)
+    {
+        if (!await action) return;
+        _metrics.RecordAction(predicted, 0, true);
+        await _actionHistory.RecordAsync(processName, actionType, predicted);
+        FlushCpuSavings(pid);
+    }
+
+    private async Task CompleteRecoveryAsync(Task<bool> action, int pid, Level attempted, Level revertTo)
+    {
+        if (await action)
+        {
+            if (attempted == Level.None) FlushCpuSavings(pid);
+            return;
+        }
+        if (_state.TryGetValue(pid, out var s) && s.level == attempted)
+        {
+            _state[pid] = (revertTo, 0, 0);
+            _feed.Push($"You denied the action on process {pid}", $"rolled back to {revertTo}", "denied");
+            _logger.LogInformation("ArgusAI {Pid}: recovery denied - level rolled back to {Level}", pid, revertTo);
+        }
+    }
+
+    private void UpdateCpuSavings(IReadOnlyDictionary<int, double> cpuById)
+    {
+        var now = DateTime.UtcNow;
+        foreach (var (pid, current) in _cpuInterventions)
+        {
+            if (!cpuById.TryGetValue(pid, out var observed)) continue;
+            var elapsed = Math.Clamp((now - current.LastSampleAt).TotalSeconds, 0, 10);
+            var saved = Math.Max(0, current.ExpectedCpu - observed) / 100.0 * elapsed;
+            _cpuInterventions.TryUpdate(pid, current with
+            {
+                LastSampleAt = now,
+                CpuSecondsSaved = current.CpuSecondsSaved + saved,
+            }, current);
+        }
+    }
+
+    private void FlushCpuSavings(int pid)
+    {
+        if (!_cpuInterventions.TryRemove(pid, out var intervention)) return;
+        _ = _actionHistory.AddCpuSavingsAsync(intervention.ProcessName,
+            intervention.ActionType, intervention.CpuSecondsSaved);
     }
 }

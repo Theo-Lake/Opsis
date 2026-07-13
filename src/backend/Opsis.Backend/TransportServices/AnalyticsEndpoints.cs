@@ -159,7 +159,135 @@ public static class AnalyticsEndpoints
 
             return Results.Json(new { percentReady, daysOfData, baselineHours, confidence });
         });
+
+        app.MapGet("/api/analytics/efficiency", async (IDbContextFactory<OpsisDbContext> factory) =>
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            var since = DateTime.UtcNow.AddHours(-24);
+
+            var cpu = await db.CpuReadings.Where(x => x.Timestamp >= since)
+                .GroupBy(_ => 1).Select(g => new
+                {
+                    Count = g.Count(), Usage = g.Average(x => (double)x.Usage),
+                    Temperature = g.Where(x => x.Temperature > 0).Average(x => (double?)x.Temperature),
+                    Throttled = g.Count(x => x.IsThrottling),
+                }).FirstOrDefaultAsync();
+            var ram = await db.RamReadings.Where(x => x.Timestamp >= since)
+                .GroupBy(_ => 1).Select(g => new
+                {
+                    Count = g.Count(), Usage = g.Average(x => (double)x.UsagePercentage),
+                    PageFileActive = g.Count(x => x.IsPageFileActive),
+                }).FirstOrDefaultAsync();
+
+            var cpuScore = cpu is null ? (int?)null : ScoreCpu(cpu.Usage, cpu.Throttled / (double)cpu.Count);
+            var ramScore = ram is null ? (int?)null : ScoreRam(ram.Usage, ram.PageFileActive / (double)ram.Count);
+            var thermalScore = cpu?.Temperature is double temperature ? ScoreThermal(temperature) : (int?)null;
+            var score = Composite(cpuScore, ramScore, thermalScore);
+            var history = await ReadEfficiencyHistoryAsync(db, 14);
+            var deltaValue = history.Count >= 8 ? history[^1].score - history[^8].score : (int?)null;
+
+            return Results.Json(new
+            {
+                score, deltaPoints = deltaValue,
+                history = history.Select(x => x.score),
+                subScores = new object[]
+                {
+                    new { label = "CPU", value = cpuScore }, new { label = "RAM", value = ramScore },
+                    new { label = "Thermal", value = thermalScore },
+                    new { label = "I/O", value = (int?)null }, new { label = "Responsiveness", value = (int?)null },
+                },
+            });
+        });
+
+        app.MapGet("/api/analytics/impact", async (IDbContextFactory<OpsisDbContext> factory, string? range) =>
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            var startDay = RangeStart(range);
+            var query = db.ArgusActionDaily.AsNoTracking();
+            if (startDay is not null) query = query.Where(x => string.Compare(x.Day, startDay) >= 0);
+
+            var rows = await query.ToListAsync();
+            var dailyRam = rows.GroupBy(x => x.Day).OrderBy(g => g.Key)
+                .Select(g => new { label = FormatDay(g.Key), value = Math.Round(g.Sum(x => x.RamFreedMb), 1) })
+                .ToList();
+            double cumulative = 0;
+            var ramHistory = dailyRam.Select(x => new { x.label, value = Math.Round(cumulative += x.value, 1) }).ToList();
+            var actions = rows.GroupBy(x => x.ActionType)
+                .Select(g => new { type = g.Key, count = g.Sum(x => x.Count) }).OrderByDescending(x => x.count).ToList();
+            var wins = rows.GroupBy(x => x.ProcessName)
+                .Select(g => new { name = g.Key, actions = g.Sum(x => x.Count), ramFreedMb = Math.Round(g.Sum(x => x.RamFreedMb), 1) })
+                .OrderByDescending(x => x.ramFreedMb).ThenByDescending(x => x.actions).Take(5).ToList();
+            var cpuSeconds = rows.Sum(x => x.CpuSecondsSaved);
+            var cpuHistory = rows.GroupBy(x => x.Day).OrderBy(g => g.Key)
+                .Select(g => new
+                {
+                    label = FormatDay(g.Key),
+                    value = Math.Round(g.Sum(x => x.CpuSecondsSaved) / 3600, 3),
+                }).ToList();
+
+            return Results.Json(new
+            {
+                totalActions = rows.Sum(x => x.Count),
+                appsOptimized = rows.Where(x => x.Count > 0).Select(x => x.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                totalRamFreedMb = Math.Round(rows.Sum(x => x.RamFreedMb), 1),
+                cpuSecondsSaved = Math.Round(cpuSeconds, 1),
+                cpuHoursSaved = cpuSeconds > 0 ? Math.Round(cpuSeconds / 3600, 1) : (double?)null,
+                ramHistory,
+                cpuHistory,
+                actions,
+                wins,
+            });
+        });
     }
+
+    private static int Clamp(double value) => (int)Math.Round(Math.Clamp(value, 0, 100));
+    private static int ScoreCpu(double usage, double throttledRatio) => Clamp(100 - usage - 20 * throttledRatio);
+    private static int ScoreRam(double usage, double pageFileRatio) => Clamp(100 - usage - 10 * pageFileRatio);
+    private static int ScoreThermal(double temperature) => Clamp((90 - temperature) / 45 * 100);
+    private static int? Composite(params int?[] scores)
+    {
+        var present = scores.Where(x => x.HasValue).Select(x => x!.Value).ToArray();
+        return present.Length == 0 ? null : (int)Math.Round(present.Average());
+    }
+
+    private static async Task<List<(string day, int score)>> ReadEfficiencyHistoryAsync(OpsisDbContext db, int days)
+    {
+        var since = DateTime.UtcNow.Date.AddDays(-days + 1);
+        var cpu = await db.CpuReadings.Where(x => x.Timestamp >= since)
+            .GroupBy(x => x.Timestamp.Date).Select(g => new
+            {
+                Day = g.Key, Count = g.Count(), Usage = g.Average(x => (double)x.Usage),
+                Temperature = g.Where(x => x.Temperature > 0).Average(x => (double?)x.Temperature),
+                Throttled = g.Count(x => x.IsThrottling),
+            }).ToListAsync();
+        var ram = await db.RamReadings.Where(x => x.Timestamp >= since)
+            .GroupBy(x => x.Timestamp.Date).Select(g => new
+            {
+                Day = g.Key, Count = g.Count(), Usage = g.Average(x => (double)x.UsagePercentage),
+                PageFileActive = g.Count(x => x.IsPageFileActive),
+            }).ToListAsync();
+
+        var result = new List<(string day, int score)>();
+        for (var i = 0; i < days; i++)
+        {
+            var day = since.AddDays(i);
+            var c = cpu.FirstOrDefault(x => x.Day == day);
+            var r = ram.FirstOrDefault(x => x.Day == day);
+            var score = Composite(
+                c is null ? null : ScoreCpu(c.Usage, c.Throttled / (double)c.Count),
+                r is null ? null : ScoreRam(r.Usage, r.PageFileActive / (double)r.Count),
+                c?.Temperature is double temperature ? ScoreThermal(temperature) : null);
+            if (score is int value) result.Add((day.ToString("yyyy-MM-dd"), value));
+        }
+        return result;
+    }
+
+    private static string? RangeStart(string? range) => range?.ToLowerInvariant() switch
+    {
+        "1w" => DateTime.UtcNow.Date.AddDays(-6).ToString("yyyy-MM-dd"),
+        "1m" => DateTime.UtcNow.Date.AddDays(-29).ToString("yyyy-MM-dd"),
+        _ => null,
+    };
 
     private static async Task<DbConnection> OpenAsync(OpsisDbContext db)
     {

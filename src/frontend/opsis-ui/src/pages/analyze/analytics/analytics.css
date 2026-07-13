@@ -77,7 +77,7 @@
 /* Donut + wins table. */
 .analytics-page .breakdown-row {
 	display: grid;
-	grid-template-columns: 1fr 1.2fr;
+	grid-template-columns: minmax(260px, 0.85fr) minmax(0, 1.35fr);
 	gap: 14px;
 }
 

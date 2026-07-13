@@ -18,6 +18,7 @@ import { TelemetryProvider } from "./context/TelemetryContext";
 import { MonitoringProvider } from "./context/MonitoringContext";
 import { ModesProvider } from "./context/ModesContext";
 import Database from "./pages/analyze/database/database";
+import { connection } from "./hooks/useTelemetry";
 
 // The toast host loads the same app with ?toasts=1 (MemoryRouter ignores real URLs, so a query
 // flag picks the mode). It renders ONLY the notification stack - no providers, router, or nav.
@@ -48,6 +49,8 @@ function App() {
 	// (Runs before the toast-mode return - hooks must be called unconditionally.)
 	useEffect(() => {
 		if (isToastHost) return;
+		let cancelled = false;
+		let argusRetry: ReturnType<typeof setTimeout> | undefined;
 		try {
 			const raw = localStorage.getItem("opsis-settings");
 			if (!raw) return;
@@ -57,8 +60,27 @@ function App() {
 					enabled: s.minimiseToTray,
 				}).catch(console.error);
 			}
+			if (s.argusStartup !== undefined) {
+				const enabled = s.argusStartup === true;
+				// Make every useArgusSettings consumer agree with the boot decision.
+				localStorage.setItem(
+					"opsis-settings",
+					JSON.stringify({ ...s, argusEnabled: enabled }),
+				);
+				const syncArgus = () => {
+					if (cancelled) return;
+					connection.invoke("SetArgusEnabled", enabled).catch(() => {
+						if (!cancelled) argusRetry = setTimeout(syncArgus, 3000);
+					});
+				};
+				syncArgus();
+			}
 		} catch {}
 		ensureToastHost().catch(console.error);
+		return () => {
+			cancelled = true;
+			if (argusRetry) clearTimeout(argusRetry);
+		};
 	}, []);
 
 	if (isToastHost) return <ArgusToastHost />;

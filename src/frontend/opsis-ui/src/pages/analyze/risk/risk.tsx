@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import StatCard from "../../../components/general/statCard/StatCard";
 import AppLayout from "../../../components/layout/appLayout/AppLayout";
 import RiskGauge from "../../../components/risk/RiskGuage/RiskGuage";
@@ -16,6 +15,7 @@ import {
 import "./risk.css";
 import { useTranslation } from "react-i18next";
 import i18n from "../../../i18n";
+import { useCachedValue } from "../../../hooks/useCachedValue";
 
 // A process is "high risk" once its score crosses the flag threshold (same 70 used across the app).
 const HIGH_RISK = 70;
@@ -34,14 +34,6 @@ function processLevel(score: number): RiskProcess["level"] {
 	return "elevated";
 }
 
-// Remember the last defined value so a card keeps its content when its source momentarily drops to
-// undefined - telemetry reconnecting, the engine paused mid-operation, or a re-fetch in flight.
-function useSticky<T>(value: T | null | undefined): T | undefined {
-	const ref = useRef<T | undefined>(undefined);
-	if (value !== null && value !== undefined) ref.current = value;
-	return ref.current;
-}
-
 // Tier 1: live risk overview derived entirely from the telemetry stream (no backend).
 // The trend graph, heatmap, and the "Total Risks Found" / "Threats Neutralized" cards stay as
 // no-data scaffolds — those need stored history (Tier 2) and the Argus action ledger (Tier 3).
@@ -51,13 +43,15 @@ export default function Risk() {
 	const trend = useRiskTrend();
 	const heatmap = useRiskHeatmap();
 	const summary = useRiskSummary();
-	const connected = !!telemetry;
-	const procs = (telemetry?.processes ?? []) as Array<{
+	const liveProcesses = telemetry?.processes as Array<{
 		pid: number;
 		name: string;
 		riskScore: number;
 		isSuspicious: boolean;
-	}>;
+	}> | undefined;
+	const cachedProcesses = useCachedValue("risk:live-processes", liveProcesses);
+	const hasLiveSnapshot = cachedProcesses !== undefined;
+	const procs = cachedProcesses ?? [];
 
 	const highRisk = procs
 		.filter((p) => p.riskScore >= HIGH_RISK)
@@ -73,7 +67,7 @@ export default function Risk() {
 
 	// undefined while disconnected -> the table keeps its last list instead of blanking. An all-clear
 	// (connected + no high-risk) is a real empty list, so it correctly caches as empty.
-	const liveRiskProcesses: RiskProcess[] | undefined = connected
+	const liveRiskProcesses: RiskProcess[] | undefined = hasLiveSnapshot
 		? highRisk.slice(0, 6).map((p, i) => ({
 				id: `${p.pid}-${i}`,
 				name: p.name,
@@ -84,8 +78,7 @@ export default function Risk() {
 				icon: "!",
 		  }))
 		: undefined;
-	const riskProcesses = useSticky(liveRiskProcesses) ?? [];
-	const heatmapData = useSticky(heatmap?.data);
+	const riskProcesses = liveRiskProcesses ?? [];
 
 	return (
 		<AppLayout title="Risk">
@@ -95,12 +88,14 @@ export default function Risk() {
 						title={t("risk.foundToday")}
 						value={summary ? String(summary.risksFound) : undefined}
 						color={summary?.risksFound ? "#f87171" : undefined}
+						loading={summary === null}
 					/>
 					{/* Live: how many processes are over the flag threshold right now. */}
 					<StatCard
 						title={t("risk.highRisk")}
-						value={connected ? String(highRisk.length) : undefined}
+						value={hasLiveSnapshot ? String(highRisk.length) : undefined}
 						color={highRisk.length ? "#f87171" : undefined}
+						loading={!hasLiveSnapshot}
 					/>
 					{/* Live counter: processes Argus killed/suspended today (in-memory, resets daily). */}
 					<StatCard
@@ -111,12 +106,14 @@ export default function Risk() {
 								? undefined
 								: String(summary.threatsNeutralized)
 						}
+						loading={summary === null}
 					/>
 					<RiskGauge
-						percentage={connected ? score : undefined}
-						label={connected ? gaugeLabel(score) : undefined}
-						activeVectors={connected ? highRisk.length : undefined}
-						recommendation={connected ? recommendation : undefined}
+						percentage={hasLiveSnapshot ? score : undefined}
+						label={hasLiveSnapshot ? gaugeLabel(score) : undefined}
+						activeVectors={hasLiveSnapshot ? highRisk.length : undefined}
+						recommendation={hasLiveSnapshot ? recommendation : undefined}
+						loading={!hasLiveSnapshot}
 					/>
 				</div>
 
@@ -125,13 +122,14 @@ export default function Risk() {
 						data={trend?.data}
 						labels={trend?.labels}
 						deltaLabel={trend?.deltaLabel ?? undefined}
+						loading={trend === null}
 					/>
 				</div>
 
 				<div className="bottom-row">
 					{/* Live: processes with riskScore over the flag threshold. */}
-					<RiskProcessList processes={riskProcesses} />
-					<Heatmap data={heatmapData} />
+					<RiskProcessList processes={riskProcesses} loading={!hasLiveSnapshot} />
+					<Heatmap data={heatmap?.data} loading={heatmap === null} />
 				</div>
 			</div>
 		</AppLayout>

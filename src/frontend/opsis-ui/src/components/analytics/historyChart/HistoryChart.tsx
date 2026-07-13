@@ -17,6 +17,8 @@ interface HistoryChartProps {
 	totalCaption?: string; // e.g. "reclaimed since install"
 	data?: HistoryPoint[];
 	ranges?: string[];
+	activeRange?: string;
+	onRangeChange?: (range: string) => void;
 }
 
 // Catmull-Rom -> cubic bezier, same smoothing the other charts use.
@@ -49,18 +51,26 @@ export default function HistoryChart({
 	totalCaption,
 	data = [],
 	ranges = ["1W", "1M", "All"],
+	activeRange,
+	onRangeChange,
 }: HistoryChartProps) {
-	const [range, setRange] = useState(ranges[ranges.length - 1]);
+	const [localRange, setLocalRange] = useState(ranges[ranges.length - 1]);
+	const range = activeRange ?? localRange;
+	const selectRange = (next: string) => {
+		setLocalRange(next);
+		onRangeChange?.(next);
+	};
 
 	const width = 520;
 	const height = 140;
 	const padTop = 12;
 	const padBottom = 10;
-	const hasData = data.length >= 2;
+	const hasData = data.length >= 1;
+	const hasTrend = data.length >= 2;
 
 	let linePath = "";
 	let areaPath = "";
-	if (hasData) {
+	if (hasTrend) {
 		const values = data.map((d) => d.value);
 		const min = Math.min(...values) * 0.95;
 		const max = Math.max(...values) * 1.05;
@@ -93,7 +103,7 @@ export default function HistoryChart({
 						<button
 							key={r}
 							className={`hist-tab${r === range ? " active" : ""}`}
-							onClick={() => setRange(r)}
+							onClick={() => selectRange(r)}
 						>
 							{r}
 						</button>
@@ -128,15 +138,25 @@ export default function HistoryChart({
 								<stop offset="100%" stopColor={color} stopOpacity="0" />
 							</linearGradient>
 						</defs>
-						<path d={areaPath} fill={`url(#${gradId})`} />
-						<path
-							d={linePath}
-							fill="none"
-							stroke={color}
-							strokeWidth="2.5"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
+						{hasTrend ? (
+							<>
+								<path d={areaPath} fill={`url(#${gradId})`} />
+								<path
+									d={linePath}
+									fill="none"
+									stroke={color}
+									strokeWidth="2.5"
+									strokeLinecap="round"
+									strokeLinejoin="round"
+								/>
+							</>
+						) : (
+							<>
+								<line x1="0" y1={height / 2} x2={width} y2={height / 2} stroke={color} strokeOpacity="0.12" strokeWidth="1" />
+								<circle cx={width / 2} cy={height / 2} r="5" fill={color} />
+								<circle cx={width / 2} cy={height / 2} r="10" fill={color} opacity="0.14" />
+							</>
+						)}
 					</svg>
 				) : (
 					<div className="hist-empty">{i18n.t("common.noDataYet")}</div>

@@ -14,6 +14,7 @@ public class OpsisDbContext : DbContext
     public DbSet<GpuDailySummary> GpuDailySummaries { get; set; }
     public DbSet<DatabaseOptimizationState> DatabaseOptimizationStates { get; set; }
     public DbSet<DatabaseOptimizationDay> DatabaseOptimizationDays { get; set; }
+    public DbSet<ArgusActionDaily> ArgusActionDaily { get; set; }
 
     public OpsisDbContext(DbContextOptions<OpsisDbContext> options) : base(options) { }
 
@@ -29,5 +30,7 @@ public class OpsisDbContext : DbContext
         modelBuilder.Entity<ProcessDailySummary>()
             .HasKey(x => new { x.Day, x.Name, x.Path, x.ArgusEnabled });
         modelBuilder.Entity<DatabaseOptimizationDay>().HasKey(x => x.Day);
+        modelBuilder.Entity<ArgusActionDaily>()
+            .HasKey(x => new { x.Day, x.ProcessName, x.ActionType });
     }
 }

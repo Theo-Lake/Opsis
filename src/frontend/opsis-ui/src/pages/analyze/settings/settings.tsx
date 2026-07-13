@@ -89,6 +89,7 @@ export default function Settings() {
 			if (!raw) return;
 			const s = JSON.parse(raw);
 			if (s.startup !== undefined) setStartup(s.startup);
+			if (s.argusStartup !== undefined) setArgusStartup(s.argusStartup);
 			if (s.language !== undefined) setLanguage(s.language);
 			if (s.retrainDays !== undefined) setRetrainDays(s.retrainDays);
 			if (s.riskAlerts !== undefined) setRiskAlerts(s.riskAlerts);
@@ -137,6 +138,10 @@ export default function Settings() {
 	const setStart = (v: boolean) => {
 		setStartup(v);
 		persist({ startup: v });
+	};
+	const setArgusStart = (v: boolean) => {
+		setArgusStartup(v);
+		persist({ argusStartup: v });
 	};
 	const handleDeleteDb = async () => {
 		setShowDelete(false);
@@ -374,7 +379,7 @@ export default function Settings() {
 						control={
 							<Toggle
 								on={argusStartup}
-								onChange={() => setArgusStartup(!argusStartup)}
+								onChange={() => setArgusStart(!argusStartup)}
 							/>
 						}
 					/>

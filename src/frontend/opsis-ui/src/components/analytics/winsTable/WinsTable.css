@@ -6,6 +6,8 @@
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
+	min-width: 0;
+	overflow: hidden;
 }
 
 .wins-title {
@@ -20,12 +22,13 @@
 .wins-table {
 	display: flex;
 	flex-direction: column;
+	min-width: 0;
 }
 
 .wins-head,
 .wins-row {
 	display: grid;
-	grid-template-columns: 32px 1fr 80px 100px;
+	grid-template-columns: 32px minmax(0, 1fr) 76px 104px;
 	align-items: center;
 	gap: 8px;
 	padding: 9px 4px;
@@ -62,9 +65,61 @@
 	color: rgba(255, 255, 255, 0.4);
 }
 
+.wins-rank-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 23px;
+	height: 23px;
+	border-radius: 7px;
+	font-size: 11px;
+	font-weight: 700;
+	color: rgba(255, 255, 255, 0.38);
+}
+
+.wins-rank-badge.podium {
+	border: 1px solid var(--badge-border);
+	background: linear-gradient(145deg, var(--badge-light), var(--badge-dark));
+	color: var(--badge-text);
+	box-shadow: 0 3px 12px var(--badge-glow), inset 0 1px rgba(255, 255, 255, 0.32);
+}
+
+.wins-rank-badge.podium-1 {
+	--badge-light: #f8d66d;
+	--badge-dark: #9d6809;
+	--badge-border: rgba(255, 220, 112, 0.72);
+	--badge-text: #fff7d1;
+	--badge-glow: rgba(245, 184, 45, 0.24);
+}
+
+.wins-rank-badge.podium-2 {
+	--badge-light: #d8e0ea;
+	--badge-dark: #687587;
+	--badge-border: rgba(220, 229, 240, 0.58);
+	--badge-text: #f8fbff;
+	--badge-glow: rgba(174, 190, 210, 0.18);
+}
+
+.wins-rank-badge.podium-3 {
+	--badge-light: #d39a69;
+	--badge-dark: #744127;
+	--badge-border: rgba(221, 159, 105, 0.6);
+	--badge-text: #ffe5ce;
+	--badge-glow: rgba(190, 106, 55, 0.2);
+}
+
 .wins-col.num {
 	text-align: right;
 	font-weight: 600;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.wins-col.app {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .wins-empty {
@@ -73,4 +128,16 @@
 	font-family: 'Poppins', sans-serif;
 	font-size: 13px;
 	color: rgba(255, 255, 255, 0.25);
+}
+
+@media (max-width: 1050px) {
+	.wins-head,
+	.wins-row {
+		grid-template-columns: 30px minmax(0, 1fr) 62px 86px;
+		gap: 6px;
+	}
+
+	.wins-col {
+		font-size: 12px;
+	}
 }

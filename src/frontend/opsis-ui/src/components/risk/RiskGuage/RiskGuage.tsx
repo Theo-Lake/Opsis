@@ -1,12 +1,14 @@
 import React from "react";
 import "./RiskGuage.css";
 import { useTranslation } from "react-i18next";
+import LoadingWheel from "../../general/loadingWheel/LoadingWheel";
 
 interface RiskGaugeProps {
 	percentage?: number; // 0-100 overall risk; undefined = no data
 	label?: string; // e.g. "Elevated"
 	activeVectors?: number; // "N critical vectors" footer line
 	recommendation?: string; // footer alert text
+	loading?: boolean;
 }
 
 // Compact card sized to sit in the same row as the StatCards. No props = no-data state.
@@ -17,6 +19,7 @@ const RiskGauge: React.FC<RiskGaugeProps> = ({
 	label,
 	activeVectors,
 	recommendation,
+	loading = false,
 }) => {
 	const { t } = useTranslation();
 	const radius = 26;
@@ -27,6 +30,7 @@ const RiskGauge: React.FC<RiskGaugeProps> = ({
 	return (
 		<div className="gauge-card">
 			<span className="gauge-label">{t("risk.current")}</span>
+			{loading ? <LoadingWheel compact /> : <>
 
 			<div className="gauge-body">
 				<div className="ring-container">
@@ -67,6 +71,7 @@ const RiskGauge: React.FC<RiskGaugeProps> = ({
 					)}
 				</div>
 			)}
+			</>}
 		</div>
 	);
 };

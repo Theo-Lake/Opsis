@@ -1,14 +1,16 @@
 import "./StatCard.css";
 import { useTranslation } from "react-i18next";
+import LoadingWheel from "../loadingWheel/LoadingWheel";
 
 interface StatCardProps {
 	title:     string;
 	value?:    string;
 	subtitle?: string;
 	color?:    string;
+	loading?:  boolean;
 }
 
-export default function StatCard({ title, value, subtitle, color }: StatCardProps) {
+export default function StatCard({ title, value, subtitle, color, loading = false }: StatCardProps) {
 	const { t } = useTranslation();
 	return (
 		<div className="stat-card">
@@ -17,7 +19,7 @@ export default function StatCard({ title, value, subtitle, color }: StatCardProp
 			{/* Body fills the remaining height and centers the value, so cards of different
 			    heights in a row (e.g. next to the taller gauge) keep their big numbers aligned. */}
 			<div className="stat-card-body">
-				{value ? (
+				{loading ? <LoadingWheel compact /> : value ? (
 					<>
 						<span className="stat-card-value" style={{ color: color ?? "#ffffff" }}>
 							{value}
