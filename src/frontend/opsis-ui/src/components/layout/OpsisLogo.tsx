@@ -1,9 +1,11 @@
+import OpsisMark from "./OpsisMark";
+
 interface OpsisLogoProps {
 	fontSize?: number;
 }
 
 export default function OpsisLogo({ fontSize = 36 }: OpsisLogoProps) {
-	const iconSize = fontSize * 1.18;
+	const iconSize = fontSize * 1.0;
 
 	return (
 		<div style={{
@@ -12,32 +14,8 @@ export default function OpsisLogo({ fontSize = 36 }: OpsisLogoProps) {
 			fontFamily: "'Poppins', sans-serif",
 			lineHeight: 1,
 		}}>
-			{/* Eye icon as crisp vector — this is the "O" */}
-			<svg
-				width={iconSize}
-				height={iconSize}
-				viewBox="0 0 100 100"
-				style={{ display: "block", flexShrink: 0 }}
-			>
-				{/* Right arc */}
-				<path
-					d="M 59.83 13.30 A 38 38 0 0 1 59.83 86.70"
-					fill="none"
-					stroke="#2f6bff"
-					strokeWidth="9"
-					strokeLinecap="round"
-				/>
-				{/* Left arc */}
-				<path
-					d="M 40.17 86.70 A 38 38 0 0 1 40.17 13.30"
-					fill="none"
-					stroke="#2f6bff"
-					strokeWidth="9"
-					strokeLinecap="round"
-				/>
-				{/* Center dot */}
-				<circle cx="50" cy="50" r="12" fill="#7aa9ff" />
-			</svg>
+			{/* White-rings eye mark — this is the "O" */}
+			<OpsisMark size={iconSize} style={{ display: "block", flexShrink: 0 }} />
 
 			<div style={{
 				display: "flex",
@@ -46,7 +24,7 @@ export default function OpsisLogo({ fontSize = 36 }: OpsisLogoProps) {
 				fontSize,
 				fontWeight: 600,
 				letterSpacing: "0.5px",
-				paddingLeft: 2,
+				marginLeft: 1, // snug but not touching - the mark's crop margin supplies the rest of the gap
 			}}>
 				<span>ps</span>
 				<span style={{ position: "relative", display: "inline-block" }}>

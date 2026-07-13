@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import opsisIcon from "../assets/opsis-icon.png";
+import OpsisMark from "../components/layout/OpsisMark";
 
 export default function Splash() {
 	const navigate = useNavigate();
@@ -70,12 +70,9 @@ export default function Splash() {
 						animation: "float 3.5s ease-in-out 1.6s infinite",
 					}}
 				>
-					<img
-						src={opsisIcon}
-						alt="O"
+					<OpsisMark
+						size={84}
 						style={{
-							width: 84,
-							height: 84,
 							zIndex: 2,
 							opacity: 0,
 							animation:
