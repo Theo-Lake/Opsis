@@ -93,7 +93,7 @@ public static class DbEndpoint
             var queued = await optimizer.QueueAsync(cancellationToken);
             return queued
                 ? Results.Accepted("/api/database/optimize/status", new { status = "queued" })
-                : Results.Conflict(new { error = "Database optimization is already queued or running." });
+                : Results.Conflict(new { error = "Database optimization or another system operation is already running." });
         });
 
         app.MapGet("/api/database/optimize/status", async (

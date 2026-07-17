@@ -65,6 +65,9 @@ public class PolicyEngine : IPolicyEngine
     // Focus demotions: healthy non-priority apps eased to BelowNormal while the user has
     // priorities set, so the ranked apps have room. Tracked for restore on release.
     private readonly ConcurrentDictionary<int, byte> _demoted = new();
+    // High-risk PIDs already reported while kill permission is off. Concurrent because ReleaseAll
+    // can run from the SignalR thread while the scoring tick is evaluating policy.
+    private readonly ConcurrentDictionary<int, byte> _killBlockedNotified = new();
     private bool _focusWasOn;   // last tick's "priorities set" state - drives the one-shot feed item
 
     public PolicyEngine(ILogger<PolicyEngine> logger, IProcessManager processManager, ProcessAnalyzer processAnalyzer, ProcessCache processCache, ArgusFeed feed, ArgusMetrics metrics, ArgusActionHistory actionHistory, MonitoringState monitoring)
@@ -176,15 +179,24 @@ public class PolicyEngine : IPolicyEngine
             // legitimately reach ~70; 90 needs nearly every static indicator at once.
             if (riskScore >= 90 && d.Sustained && d.Reactive)
             {
-                _logger.LogInformation("Argus has detected a risky and reactive process: {pid}. Waiting for user kill confirmation", d.Pid);
-                
-                _logger.LogInformation("Argus killing process: {pid}", d.Pid);
-                _feed.Push($"Flagged {d.Name} as high risk", "misbehaving + suspicious - kill awaits your approval", "flag");
-                var kill = _processManager.AIautomation("killProcess", d.Pid, ProcessPriorityClass.Normal,
-                    $"{d.Name}: high-risk and misbehaving - kill requires your approval");
-                _ = RecordIfConfirmedAsync(kill, d.Pid, d.Name, ArgusActionTypes.Killed, d.Predicted);
-                _state.TryRemove(d.Pid, out _);
-                continue;                          // dead - don't also apply priority rungs to it
+                if (_monitoring.ArgusKillAllowed)
+                {
+                    _logger.LogInformation("Argus has detected a risky and reactive process: {pid}. Waiting for user kill confirmation", d.Pid);
+
+                    _logger.LogInformation("Argus requesting permission to kill process: {pid}", d.Pid);
+                    _feed.Push($"Flagged {d.Name} as high risk", "misbehaving + suspicious - kill awaits your approval", "flag");
+                    var kill = _processManager.AIautomation("killProcess", d.Pid, ProcessPriorityClass.Normal,
+                        $"{d.Name}: high-risk and misbehaving - kill requires your approval");
+                    _ = RecordIfConfirmedAsync(kill, d.Pid, d.Name, ArgusActionTypes.Killed, d.Predicted);
+                    _state.TryRemove(d.Pid, out _);
+                    continue;                      // kill decision pending - don't stack ladder actions
+                }
+
+                if (_killBlockedNotified.TryAdd(d.Pid, 0))
+                    _feed.Push($"Flagged {d.Name} as high risk",
+                        "kill is disabled in Settings - restraining instead", "flag");
+                // Kill permission is off: fall through so the normal ladder/RAM suspension path
+                // still contains the process instead of leaving it entirely untouched.
             }
 
             // RAM leak: priority only throttles CPU scheduling - a leaking process allocates
@@ -214,6 +226,7 @@ public class PolicyEngine : IPolicyEngine
         {
             _state.TryRemove(pid, out _);          // forget exited processes
             _suspensionWatches.TryRemove(pid, out _);
+            _killBlockedNotified.TryRemove(pid, out _);
             FlushCpuSavings(pid);
         }
 
@@ -311,6 +324,7 @@ public class PolicyEngine : IPolicyEngine
         foreach (var pid in _cpuInterventions.Keys.ToList())
             FlushCpuSavings(pid);
         _suspensionWatches.Clear();
+        _killBlockedNotified.Clear();
         _focusWasOn = false;
 
         if (held.Count > 0)

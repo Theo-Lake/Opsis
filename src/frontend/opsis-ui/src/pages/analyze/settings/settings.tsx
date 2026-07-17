@@ -95,6 +95,7 @@ export default function Settings() {
 	const [watchdogMins, setWatchdogMins] = useState(10);
 	const [inactiveSuspendMins, setInactiveSuspendMins] = useState(10);
 	const watchdogRevision = useRef(0);
+	const killRevision = useRef(0);
 	const [minimiseToTray, setMinimiseToTray] = useState(false);
 	const [alphaExportState, setAlphaExportState] = useState<
 		"idle" | "copying" | "copied" | "error"
@@ -141,6 +142,16 @@ export default function Settings() {
 				// If the user changed a control while SignalR was connecting, send only the newest pair.
 				if (revision !== watchdogRevision.current) return;
 				return connection.invoke("SetWatchdog", enabled, minutes);
+			})
+			.catch(console.error);
+	};
+
+	const pushKillPermission = (enabled: boolean) => {
+		const revision = ++killRevision.current;
+		void waitForTelemetryConnection()
+			.then(() => {
+				if (revision !== killRevision.current) return;
+				return connection.invoke("SetArgusKillAllowed", enabled);
 			})
 			.catch(console.error);
 	};
@@ -274,6 +285,7 @@ export default function Settings() {
 	const setKill = (v: boolean) => {
 		setAllowKill(v);
 		persist({ allowKill: v });
+		pushKillPermission(v);
 	};
 	const setWatchdog = (v: boolean) => {
 		setWatchdogOn(v);

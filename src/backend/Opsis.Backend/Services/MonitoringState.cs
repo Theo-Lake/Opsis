@@ -18,6 +18,10 @@ public class MonitoringState
     // continue while this is false; only new telemetry persistence is skipped.
     public volatile bool StorageEnabled = true;
 
+    // Settings permission for Argus-originated kills. Default OFF: a backend restart must never
+    // grant more authority than the frontend has explicitly restored. Kills still always confirm.
+    public volatile bool ArgusKillAllowed = false;
+
     // Suspended-process watchdog settings. The frontend pushes its persisted preference at startup;
     // PolicyEngine reads these values when deciding whether a one-shot reminder is due.
     private volatile bool _watchdogEnabled = true;

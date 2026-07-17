@@ -2,7 +2,6 @@ import StatCard from "../../../components/general/statCard/StatCard";
 import AppLayout from "../../../components/layout/appLayout/AppLayout";
 import EfficiencyScore from "../../../components/analytics/efficiencyScore/EfficiencyScore";
 import HistoryChart from "../../../components/analytics/historyChart/HistoryChart";
-import MaturityMeter from "../../../components/analytics/maturityMeter/MaturityMeter";
 import ComparisonTile from "../../../components/analytics/comparisonTile/ComparisonTile";
 import ComparisonChart from "../../../components/analytics/comparisonChart/ComparisonChart";
 import DistributionChart from "../../../components/analytics/distributionChart/DistributionChart";
@@ -13,7 +12,6 @@ import {
 	useComparison,
 	useSeries,
 	useDistribution,
-	useMaturity,
 	useEfficiency,
 	useImpact,
 	type Series,
@@ -73,7 +71,6 @@ export default function Analytics() {
 	const ramSeries = useSeries("ram");
 	const cpuDist = useDistribution("cpu");
 	const ramDist = useDistribution("ram");
-	const maturity = useMaturity();
 	const efficiency = useEfficiency();
 	const impact = useImpact(impactRange.toLowerCase() as "1w" | "1m" | "all");
 	const subScoreLabel = (label: string) =>
@@ -122,14 +119,6 @@ export default function Analytics() {
 						subScores={efficiency?.subScores.map(s => ({ label: subScoreLabel(s.label), value: s.value ?? undefined }))}
 					/>
 				</div>
-
-				{/* Cold-start / maturity - also explains where the with/without baseline comes from. */}
-				<MaturityMeter
-					percentReady={maturity?.percentReady}
-					daysOfData={maturity?.daysOfData}
-					baselineHours={maturity?.baselineHours}
-					confidence={maturity?.confidence}
-				/>
 
 				{/* ─── Proof: With vs Without Opsis (per-session normalized) ─── */}
 				<span className="section-label">{t("analytics.comparison")}</span>

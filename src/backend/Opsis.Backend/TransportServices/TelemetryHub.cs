@@ -64,6 +64,12 @@ public class TelemetryHub : Hub
         return Task.CompletedTask;
     }
 
+    public Task SetArgusKillAllowed(bool on)
+    {
+        _state.ArgusKillAllowed = on;
+        return Task.CompletedTask;
+    }
+
     public Task SetArgusEnabled(bool on)
     {
         _state.ArgusEnabled = on;
