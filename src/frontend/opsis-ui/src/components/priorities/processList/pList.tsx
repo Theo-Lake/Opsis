@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from "react";
-import { Search, X, GripVertical, Lock } from "lucide-react";
+import { Search, X, GripVertical, Lock, LoaderCircle } from "lucide-react";
 import { useTelemetry } from "../../../context/TelemetryContext";
+import { useProcessCatalog } from "../../../hooks/useProcessCatalog";
 import "./plist.css";
 import i18n from "../../../i18n";
 
-export type ProcessOption = { pid: number; name: string };
+export type ProcessOption = { pid: number; name: string; active?: boolean };
 
 const MAX_PRIORITIES = 3;
 const MEDAL = ["gold", "silver", "bronze"]; // rank index -> medal class
@@ -31,6 +32,8 @@ export default function Plist({
 	const [full, setFull] = useState(false);        // "list full" message visible
 	const dragFrom = useRef<number | null>(null);
 	const fullTimer = useRef<number | undefined>(undefined);
+	const activeProcesses: ProcessOption[] = telemetry?.processes ?? [];
+	const { processes: searchableProcesses, loadingHistory } = useProcessCatalog(activeProcesses);
 
 	// Controlled when a parent passes `items` (a mode sets the list); otherwise self-managed.
 	const controlled = items !== undefined;
@@ -47,19 +50,18 @@ export default function Plist({
 	// Match the query against the live process list, de-duplicated by name (many processes share
 	// one), sorted, and capped so the dropdown stays readable.
 	const matches = useMemo(() => {
-		const procs: ProcessOption[] = telemetry?.processes ?? [];
 		const q = query.trim().toLowerCase();
 		if (!q) return [];
 		const seen = new Set<string>();
 		const out: ProcessOption[] = [];
-		for (const p of procs) {
+		for (const p of searchableProcesses) {
 			const key = p.name.toLowerCase();
 			if (!key.includes(q) || seen.has(key)) continue;
 			seen.add(key);
 			out.push({ pid: p.pid, name: p.name });
 		}
 		return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8);
-	}, [telemetry, query]);
+	}, [searchableProcesses, query]);
 
 	const flashFull = () => {
 		setFull(true);
@@ -118,6 +120,7 @@ export default function Plist({
 									// delay so a result's onMouseDown fires before the blur closes the list
 									onBlur={() => setTimeout(() => setOpen(false), 120)}
 								/>
+								{loadingHistory && <LoaderCircle size={15} className="process-search-spinner" />}
 							</div>
 
 							{open && query.trim() !== "" && (
@@ -134,13 +137,16 @@ export default function Plist({
 												onMouseDown={() => choose(m)}
 											>
 												<span className="result-name">{m.name}</span>
-												<span className="result-pid">pid {m.pid}</span>
+												<span className="result-pid">
+													{m.active ? `pid ${m.pid}` : i18n.t("priorities.previouslySeen")}
+												</span>
 											</li>
 										))
 									)}
 								</ul>
 							)}
 						</div>
+						<span className="process-search-help">{i18n.t("priorities.searchHistoryNote")}</span>
 
 						{full && (
 							<span className="pl-full">
@@ -198,7 +204,9 @@ export default function Plist({
 								</span>
 								<div className="pl-text">
 									<span className="pl-name">{p.name}</span>
-									<span className="pl-sub">boost active · pid {p.pid}</span>
+									<span className="pl-sub">
+										{p.pid > 0 ? `boost active · pid ${p.pid}` : i18n.t("priorities.previouslySeen")}
+									</span>
 								</div>
 								{!locked && (
 									<button

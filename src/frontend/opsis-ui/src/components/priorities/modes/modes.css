@@ -301,6 +301,14 @@
 	flex-shrink: 0;
 }
 
+.modes-empty-warning {
+	display: block;
+	margin-top: 8px;
+	color: #fbbf24;
+	font-size: 11.5px;
+	text-align: right;
+}
+
 .modes-btn {
 	display: inline-flex;
 	align-items: center;

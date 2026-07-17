@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
-import { Plus, X, Check, Search, Pencil } from "lucide-react";
+import { Plus, X, Check, Search, Pencil, LoaderCircle } from "lucide-react";
 import { useTelemetry } from "../../../context/TelemetryContext";
+import { useProcessCatalog } from "../../../hooks/useProcessCatalog";
 import type { ProcessOption } from "../processList/pList";
 import "./modes.css";
 import i18n from "../../../i18n";
@@ -34,23 +35,24 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 	const [apps, setApps] = useState<ProcessOption[]>([]);   // the mode's chosen priorities
 	const [pickQuery, setPickQuery] = useState("");
 	const [editingId, setEditingId] = useState<string | null>(null); // null = creating a new mode
+	const activeProcesses: ProcessOption[] = telemetry?.processes ?? [];
+	const { processes: searchableProcesses, loadingHistory } = useProcessCatalog(activeProcesses);
 
 	// Search live processes to add to the mode, dropping ones already picked. Capped for readability.
 	const pickMatches = useMemo(() => {
-		const procs: ProcessOption[] = telemetry?.processes ?? [];
 		const q = pickQuery.trim().toLowerCase();
 		if (!q) return [];
 		const taken = new Set(apps.map((a) => a.name.toLowerCase()));
 		const seen = new Set<string>();
 		const out: ProcessOption[] = [];
-		for (const p of procs) {
+		for (const p of searchableProcesses) {
 			const key = p.name.toLowerCase();
 			if (!key.includes(q) || seen.has(key) || taken.has(key)) continue;
 			seen.add(key);
 			out.push({ pid: p.pid, name: p.name });
 		}
 		return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 6);
-	}, [telemetry, pickQuery, apps]);
+	}, [searchableProcesses, pickQuery, apps]);
 
 	const openCreator = () => {
 		setEditingId(null);
@@ -94,7 +96,7 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 
 	const save = () => {
 		const trimmed = name.trim();
-		if (!trimmed) return;
+		if (!trimmed || apps.length === 0) return;
 		if (editingId) {
 			const edited: Mode = { id: editingId, name: trimmed, emoji, apps };
 			setModes(modes.map((m) => (m.id === editingId ? edited : m)));
@@ -167,6 +169,7 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 									}
 									onChange={(e) => setPickQuery(e.target.value)}
 								/>
+								{loadingHistory && <LoaderCircle size={14} className="process-search-spinner" />}
 							</div>
 
 							{pickQuery.trim() !== "" && (
@@ -183,13 +186,16 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 												onMouseDown={() => addApp(m)}
 											>
 												<span className="modes-result-name">{m.name}</span>
-												<span className="modes-result-pid">pid {m.pid}</span>
+												<span className="modes-result-pid">
+													{m.active ? `pid ${m.pid}` : i18n.t("priorities.previouslySeen")}
+												</span>
 											</li>
 										))
 									)}
 								</ul>
 							)}
 						</div>
+						<span className="process-search-help">{i18n.t("priorities.searchHistoryNote")}</span>
 
 						{apps.length > 0 && (
 							<ul className="modes-chips">
@@ -228,11 +234,18 @@ export default function Modes({ current, modes, setModes, activeMode, onActivate
 						<button className="modes-btn ghost" onClick={() => setCreating(false)}>
 							{i18n.t("priorities.cancel")}
 						</button>
-						<button className="modes-btn save" onClick={save} disabled={!name.trim()}>
+						<button
+							className="modes-btn save"
+							onClick={save}
+							disabled={!name.trim() || apps.length === 0}
+						>
 							<Check size={14} strokeWidth={2.4} />
 							{editingId ? i18n.t("priorities.updateMode") : i18n.t("priorities.saveMode")}
 						</button>
 					</div>
+					{apps.length === 0 && (
+						<span className="modes-empty-warning">{i18n.t("priorities.modeNeedsProcess")}</span>
+					)}
 				</div>
 			)}
 

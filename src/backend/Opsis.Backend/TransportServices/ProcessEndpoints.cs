@@ -18,6 +18,22 @@ public static class ProcessEndpoints
             return limit.HasValue ? await query.Take(limit.Value).ToListAsync() : await query.ToListAsync();
         });
 
+        // Lightweight picker catalog: names Opsis observed while it was running. Distinct names
+        // avoid sending the potentially very large raw process-history table to the frontend.
+        app.MapGet("/api/process/catalog", async (
+            IDbContextFactory<OpsisDbContext> factory,
+            CancellationToken cancellationToken) =>
+        {
+            await using var db = await factory.CreateDbContextAsync(cancellationToken);
+            var names = await db.ProcessReadings.AsNoTracking()
+                .Where(process => process.Name != "")
+                .Select(process => process.Name)
+                .Distinct()
+                .OrderBy(name => name)
+                .ToListAsync(cancellationToken);
+            return Results.Ok(names.Select(name => new { name }));
+        });
+
         app.MapPost("/api/process/{pid}/suspend", (int pid, IProcessManager processManager) =>
         {
             processManager.suspendProcessById(pid);
