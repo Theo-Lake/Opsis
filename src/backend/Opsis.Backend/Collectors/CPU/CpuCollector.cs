@@ -127,6 +127,21 @@ public class CpuCollector : ICpuCollector, IDisposable
         
     }
 
+    public string GetTemperatureSource()
+    {
+        try
+        {
+            return GetSensors(SensorType.Temperature)
+                .Any(s => s.Name.Contains("CPU Package") && s.Value is > 0)
+                ? "libre-hardware-monitor"
+                : "wmi-fallback";
+        }
+        catch
+        {
+            return "unavailable";
+        }
+    }
+
     public float[] GetClockSpeedPerCore()
     {
         try

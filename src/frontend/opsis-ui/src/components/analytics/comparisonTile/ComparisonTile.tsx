@@ -6,7 +6,7 @@ interface ComparisonTileProps {
 	unit?: string; // e.g. "%", "°C"
 	on?: number; // actual value with Argus
 	off?: number; // actual value without Argus (the baseline)
-	betterLower?: boolean; // is a lower value better? (default true)
+	betterLower?: boolean | null; // null = show change without judging the direction
 }
 
 // Plain-language with/without card: real values + a clear "X% lower/higher" verdict.
@@ -22,7 +22,7 @@ export default function ComparisonTile({
 	const hasData = on != null && off != null;
 	const canDelta = hasData && off !== 0;
 	const pct = canDelta ? ((on! - off!) / off!) * 100 : 0;
-	const good = betterLower ? pct <= 0 : pct >= 0;
+	const good = betterLower == null ? null : betterLower ? pct <= 0 : pct >= 0;
 	const fmt = (v: number) => `${v.toFixed(1)}${unit}`;
 
 	return (
@@ -48,7 +48,7 @@ export default function ComparisonTile({
 
 					{canDelta && (
 						<span
-							className={`cmp-tile__delta ${good ? "good" : "bad"}`}
+							className={`cmp-tile__delta ${good == null ? "neutral" : good ? "good" : "bad"}`}
 						>
 							{pct < 0 ? "▼" : pct > 0 ? "▲" : ""}{" "}
 							{Math.abs(pct).toFixed(0)}%{" "}

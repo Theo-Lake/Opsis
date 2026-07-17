@@ -11,13 +11,25 @@ public static class DbEndpoint
         app.MapDelete("/api/database", async (
             IDbContextFactory<OpsisDbContext> contextFactory,
             ILoggerFactory loggerFactory,
-            SystemActivityService activity,
+            SystemOperationCoordinator operations,
             CancellationToken cancellationToken) =>
         {
             var logger = loggerFactory.CreateLogger(nameof(DbEndpoint));
 
-            // Stand the monitoring loop down (no writes) while we wipe + VACUUM.
-            await activity.SetAsync(SystemActivity.DeletingDatabase);
+            // Delete is intentionally fail-fast: a destructive request should not sit invisibly
+            // behind a potentially 15-minute retrain or a long optimization.
+            var operation = await operations.TryAcquireAsync(
+                SystemActivity.DeletingDatabase, cancellationToken);
+            if (operation is null)
+            {
+                return Results.Conflict(new
+                {
+                    error = "Another system operation is already running.",
+                    activeOperation = SystemActivityService.Token(operations.CurrentActivity)
+                });
+            }
+
+            await using var operationLease = operation;
             try
             {
                 await using var db = await contextFactory.CreateDbContextAsync(cancellationToken);
@@ -68,10 +80,6 @@ public static class DbEndpoint
                 return Results.Problem(
                     title: "Database reset failed",
                     statusCode: StatusCodes.Status500InternalServerError);
-            }
-            finally
-            {
-                await activity.SetAsync(SystemActivity.Idle);
             }
         });
     }

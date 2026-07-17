@@ -128,6 +128,8 @@ export type RetrainSchedule = {
 	intervalDays: number;
 	lastRetrainAt: string; // ISO
 	nextRetrainAt: string; // ISO
+	isRetraining: boolean;
+	intervalLocked: boolean;
 };
 
 // Retrain schedule (Settings countdown): backend is the source of truth. Fetch on mount, then live
@@ -149,7 +151,7 @@ export function useRetrainSchedule() {
 	}, []);
 
 	const setRetrainDays = (days: number) =>
-		connection.invoke("SetRetrainDays", days).catch(console.error);
+		connection.invoke<boolean>("SetRetrainDays", days);
 
 	return { schedule, setRetrainDays };
 }

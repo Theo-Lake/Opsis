@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Opsis.Backend.Storage;
+using Opsis.Backend.Management;
 
 namespace Opsis.Backend.Services;
 
@@ -17,11 +18,14 @@ public sealed class ArgusActionHistory
     private readonly IDbContextFactory<OpsisDbContext> _factory;
     private readonly ILogger<ArgusActionHistory> _logger;
     private readonly SemaphoreSlim _writer = new(1, 1);
+    private readonly SystemOperationCoordinator _operations;
 
-    public ArgusActionHistory(IDbContextFactory<OpsisDbContext> factory, ILogger<ArgusActionHistory> logger)
+    public ArgusActionHistory(IDbContextFactory<OpsisDbContext> factory,
+        ILogger<ArgusActionHistory> logger, SystemOperationCoordinator operations)
     {
         _factory = factory;
         _logger = logger;
+        _operations = operations;
     }
 
     public async Task RecordAsync(string processName, string actionType, bool predicted,
@@ -34,23 +38,44 @@ public sealed class ArgusActionHistory
         await UpsertAsync(processName, actionType, 0, 0, 0, cpuSecondsSaved);
     }
 
+    public async Task RecordDeniedAsync(string processName, string actionType, ActionOutcome outcome)
+    {
+        if (outcome is not (ActionOutcome.UserDenied or ActionOutcome.Expired or ActionOutcome.PolicyDenied))
+            return;
+
+        await UpsertAsync(processName, actionType, 0, 0, 0, 0,
+            deniedCount: 1,
+            userDeniedCount: outcome == ActionOutcome.UserDenied ? 1 : 0,
+            expiredCount: outcome == ActionOutcome.Expired ? 1 : 0,
+            policyDeniedCount: outcome == ActionOutcome.PolicyDenied ? 1 : 0);
+    }
+
     private async Task UpsertAsync(string processName, string actionType, long count,
-        long predictedCount, double ramFreedMb, double cpuSecondsSaved)
+        long predictedCount, double ramFreedMb, double cpuSecondsSaved,
+        long deniedCount = 0, long userDeniedCount = 0, long expiredCount = 0,
+        long policyDeniedCount = 0)
     {
         await _writer.WaitAsync();
         try
         {
+            await using var writeLease = await _operations.AcquirePersistenceWriteAsync();
             await using var db = await _factory.CreateDbContextAsync();
             var day = DateTime.UtcNow.ToString("yyyy-MM-dd");
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO ArgusActionDaily
-                    (Day, ProcessName, ActionType, Count, RamFreedMb, CpuSecondsSaved, PredictedCount)
-                VALUES ({day}, {processName}, {actionType}, {count}, {ramFreedMb}, {cpuSecondsSaved}, {predictedCount})
+                    (Day, ProcessName, ActionType, Count, RamFreedMb, CpuSecondsSaved, PredictedCount,
+                     DeniedCount, UserDeniedCount, ExpiredCount, PolicyDeniedCount)
+                VALUES ({day}, {processName}, {actionType}, {count}, {ramFreedMb}, {cpuSecondsSaved}, {predictedCount},
+                        {deniedCount}, {userDeniedCount}, {expiredCount}, {policyDeniedCount})
                 ON CONFLICT (Day, ProcessName, ActionType) DO UPDATE SET
                     Count = Count + excluded.Count,
                     RamFreedMb = RamFreedMb + excluded.RamFreedMb,
                     CpuSecondsSaved = CpuSecondsSaved + excluded.CpuSecondsSaved,
-                    PredictedCount = PredictedCount + excluded.PredictedCount;
+                    PredictedCount = PredictedCount + excluded.PredictedCount,
+                    DeniedCount = DeniedCount + excluded.DeniedCount,
+                    UserDeniedCount = UserDeniedCount + excluded.UserDeniedCount,
+                    ExpiredCount = ExpiredCount + excluded.ExpiredCount,
+                    PolicyDeniedCount = PolicyDeniedCount + excluded.PolicyDeniedCount;
                 """);
         }
         catch (Exception ex)

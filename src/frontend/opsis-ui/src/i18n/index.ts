@@ -6,6 +6,8 @@ const en = {
 	watchdogNotificationDetail: "Argus has kept it paused for {{count}} minutes.",
 	argusValidationAccuracyTitle: "Validation Accuracy",
 	argusValidationAccuracy: "real normal data + simulated CPU/RAM faults",
+	analyticsGpuUsage: "Avg GPU Usage",
+	analyticsGpuTemp: "Avg GPU Temp",
 	shell: {
 		sections: { monitor: "MONITOR", optimise: "OPTIMISE", analyse: "ANALYSE" },
 		nav: {
@@ -35,7 +37,9 @@ const en = {
 		},
 		safeMode: { title: "Safe Mode", description: "When enabled, Opsis will not make automatic changes to process priorities or hardware settings — all optimisations require your approval.", warning: "Opsis is actively managing your system." },
 		allowKill: { title: "Allow Argus to kill processes", description: "Lets Argus terminate high-risk, misbehaving processes. It always asks for your approval first. When off, Argus can only slow down or pause them." },
-		retrain: { title: "Argus retrain", description: "How often Argus retrains itself on fresh data", next: "next in {{countdown}}", recommended: "recommended", recommendedMet: "✓ recommended", days: "days" },
+		retrain: { title: "Argus retrain", description: "How often Argus retrains itself on fresh data", next: "next in {{countdown}}", recommended: "recommended", recommendedMet: "✓ recommended", days: "days", lockedSoon: "Locked because retraining starts in less than 5 minutes.", lockedRetraining: "Locked while Argus is retraining." },
+		inactiveSuspend: { title: "Suspend unused processes", description: "Allow Argus to suspend a process after it has not been used for at least this long. Available only in Off — Manual mode with no priorities set.", minutes: "min", available: "Available — Off mode with no priorities", lockedMode: "Locked while {{mode}} mode is active", lockedPriorities: "Locked while priorities are set" },
+		alphaExport: { title: "Alpha testing data", description: "Copy a versioned JSON report containing database statistics, Analytics, Argus model results, Risk, and the current test configuration. Raw process history is excluded.", button: "Copy data", copying: "Collecting…", copied: "Copied!", error: "Could not copy the report. Make sure the backend is running and try again." },
 		optimize: { title: "Optimize database size", description: "Compacts old detailed telemetry into daily summaries while retaining important app baselines, trends, and Argus history. Recent detail is untouched.", button: "Optimize", running: "Optimizing{{day}}…", queued: "Queued…" },
 		reset: { title: "Reset database", description: "Permanently erases all stored telemetry and learned historical baselines. Your settings and modes are kept. This cannot be undone.", button: "Delete", deleting: "Deleting…" },
 		startup: { title: "Start Opsis automatically on Windows startup", description: "Registers a startup entry via the Windows registry" },
@@ -49,6 +53,7 @@ const en = {
 		language: { title: "Language", description: "Display language for the Opsis interface", english: "English", portuguese: "Portuguese (Brazil)" },
 		account: { title: "Opsis Account", connected: "Connected as", login: "Log in", subscription: "Subscription", currentPlan: "Your current Opsis plan" },
 		dialogs: {
+			retrainLockTitle: "Lock the retrain schedule?", retrainLockMessage: "This change puts retraining within 5 minutes. The interval will lock immediately and cannot be changed until retraining finishes.", retrainLockConfirm: "Change and lock",
 			deleteTitle: "Delete the database?", deleteMessage: "This permanently erases all stored telemetry, including Argus training history and the with/without efficiency history. Your settings and modes are kept. This cannot be undone.", deleteConfirm: "Delete everything",
 			optimizeTitle: "Optimize database size?", optimizeMessage: "This converts old per-tick telemetry into daily summaries containing averages, peaks, and per-app totals. Recent detail is untouched. Some granular history is permanently removed, but important baselines and trends are retained.", optimizeConfirm: "Optimize",
 		},
@@ -82,6 +87,8 @@ const ptBR = {
 	watchdogNotificationDetail: "O Argus o manteve pausado por {{count}} minutos.",
 	argusValidationAccuracyTitle: "Precisão de validação",
 	argusValidationAccuracy: "dados normais reais + falhas simuladas de CPU/RAM",
+	analyticsGpuUsage: "Uso médio da GPU",
+	analyticsGpuTemp: "Temperatura média da GPU",
 	shell: {
 		sections: { monitor: "MONITORAR", optimise: "OTIMIZAR", analyse: "ANALISAR" },
 		nav: {
@@ -111,7 +118,9 @@ const ptBR = {
 		},
 		safeMode: { title: "Modo seguro", description: "Quando ativado, o Opsis não fará alterações automáticas nas prioridades dos processos ou nas configurações de hardware — todas as otimizações exigem sua aprovação.", warning: "O Opsis está gerenciando ativamente o seu sistema." },
 		allowKill: { title: "Permitir que o Argus encerre processos", description: "Permite que o Argus encerre processos de alto risco ou com comportamento inadequado. Ele sempre solicita sua aprovação primeiro. Quando desativado, o Argus só pode reduzir a prioridade ou pausar processos." },
-		retrain: { title: "Retreinamento do Argus", description: "Frequência com que o Argus é retreinado com dados recentes", next: "próximo em {{countdown}}", recommended: "recomendado", recommendedMet: "✓ recomendado", days: "dias" },
+		retrain: { title: "Retreinamento do Argus", description: "Frequência com que o Argus é retreinado com dados recentes", next: "próximo em {{countdown}}", recommended: "recomendado", recommendedMet: "✓ recomendado", days: "dias", lockedSoon: "Bloqueado porque o retreinamento começa em menos de 5 minutos.", lockedRetraining: "Bloqueado enquanto o Argus está sendo retreinado." },
+		inactiveSuspend: { title: "Suspender processos não utilizados", description: "Permite que o Argus suspenda um processo quando ele não for usado por pelo menos este período. Disponível somente no modo Desativado — Manual, sem prioridades definidas.", minutes: "min", available: "Disponível — modo desativado e sem prioridades", lockedMode: "Bloqueado enquanto o modo {{mode}} estiver ativo", lockedPriorities: "Bloqueado enquanto houver prioridades definidas" },
+		alphaExport: { title: "Dados do teste alfa", description: "Copie um relatório JSON versionado com estatísticas do database, Análises, resultados do modelo Argus, Risco e a configuração atual do teste. O histórico bruto de processos não é incluído.", button: "Copiar dados", copying: "Coletando…", copied: "Copiado!", error: "Não foi possível copiar o relatório. Verifique se o backend está em execução e tente novamente." },
 		optimize: { title: "Otimizar tamanho do banco de dados", description: "Compacta telemetria detalhada antiga em resumos diários, mantendo linhas de base de aplicativos importantes, tendências e o histórico do Argus. Os dados recentes permanecem intactos.", button: "Otimizar", running: "Otimizando{{day}}…", queued: "Na fila…" },
 		reset: { title: "Redefinir banco de dados", description: "Apaga permanentemente toda a telemetria armazenada e as linhas de base históricas aprendidas. Suas configurações e modos serão mantidos. Esta ação não pode ser desfeita.", button: "Excluir", deleting: "Excluindo…" },
 		startup: { title: "Iniciar o Opsis automaticamente com o Windows", description: "Registra uma entrada de inicialização no Registro do Windows" },
@@ -125,6 +134,7 @@ const ptBR = {
 		language: { title: "Idioma", description: "Idioma exibido na interface do Opsis", english: "Inglês", portuguese: "Português (Brasil)" },
 		account: { title: "Conta Opsis", connected: "Conectado como", login: "Entrar", subscription: "Assinatura", currentPlan: "Seu plano atual do Opsis" },
 		dialogs: {
+			retrainLockTitle: "Bloquear a agenda de retreinamento?", retrainLockMessage: "Esta alteração fará o retreinamento começar em até 5 minutos. O intervalo será bloqueado imediatamente e não poderá ser alterado até o fim do retreinamento.", retrainLockConfirm: "Alterar e bloquear",
 			deleteTitle: "Excluir o banco de dados?", deleteMessage: "Isso apaga permanentemente toda a telemetria armazenada, incluindo o histórico de treinamento do Argus e o histórico de eficiência com e sem o Argus. Suas configurações e modos serão mantidos. Esta ação não pode ser desfeita.", deleteConfirm: "Excluir tudo",
 			optimizeTitle: "Otimizar o tamanho do banco de dados?", optimizeMessage: "Isso converte telemetria antiga por leitura em resumos diários com médias, picos e totais por aplicativo. Os detalhes recentes permanecem intactos. Parte do histórico detalhado será removida permanentemente, mas as principais linhas de base e tendências serão mantidas.", optimizeConfirm: "Otimizar",
 		},

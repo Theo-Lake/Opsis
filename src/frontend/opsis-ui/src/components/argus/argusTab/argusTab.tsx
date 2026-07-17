@@ -90,6 +90,7 @@ export default function ArgusTab() {
 
 			<div className="argus-tab-engine">
 				<button
+					data-tutorial="argus-power"
 					className="argus-tab-power"
 					onClick={() => setArgusEnabled(!argusEnabled)}
 					disabled={!connected}

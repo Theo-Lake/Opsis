@@ -11,6 +11,7 @@ namespace Opsis.Backend.Services;
 // reflects real retrains.
 public class RetrainScheduler : BackgroundService
 {
+    private static readonly TimeSpan IntervalLockWindow = TimeSpan.FromMinutes(5);
     private const string ScorerRetrainUrl = "http://127.0.0.1:8077/retrain";
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMinutes(5);
     private static readonly string StatePath =
@@ -19,7 +20,7 @@ public class RetrainScheduler : BackgroundService
     private readonly ILogger<RetrainScheduler> _logger;
     private readonly IHttpClientFactory _httpFactory;
     private readonly IHubContext<TelemetryHub> _hub;
-    private readonly SystemActivityService _activity;
+    private readonly SystemOperationCoordinator _operations;
     private readonly ModelMetricsService _modelMetrics;
 
     private readonly object _lock = new();
@@ -28,28 +29,36 @@ public class RetrainScheduler : BackgroundService
     private bool _running;   // a retrain POST is in flight
 
     public RetrainScheduler(ILogger<RetrainScheduler> logger, IHttpClientFactory httpFactory,
-        IHubContext<TelemetryHub> hub, SystemActivityService activity, ModelMetricsService modelMetrics)
+        IHubContext<TelemetryHub> hub, SystemOperationCoordinator operations,
+        ModelMetricsService modelMetrics)
     {
         _logger = logger;
         _httpFactory = httpFactory;
         _hub = hub;
-        _activity = activity;
+        _operations = operations;
         _modelMetrics = modelMetrics;
         Load();
     }
 
     // Called from the frontend (Settings stepper) via TelemetryHub.SetRetrainDays.
-    public void SetIntervalDays(int days)
+    public bool SetIntervalDays(int days)
     {
         days = Math.Clamp(days, 1, 30);
         lock (_lock)
         {
-            if (_intervalDays == days) return;
+            if (IsIntervalLockedUnsafe()) return false;
+            if (_intervalDays == days) return true;
+            // Moving the interval backwards must never schedule a retrain in the past.
+            if (_lastRetrainAt.AddDays(days) < DateTime.UtcNow) return false;
             _intervalDays = days;
             Save();
         }
         Broadcast();
+        return true;
     }
+
+    private bool IsIntervalLockedUnsafe() =>
+        _running || _lastRetrainAt.AddDays(_intervalDays) - DateTime.UtcNow < IntervalLockWindow;
 
     public object Snapshot()
     {
@@ -60,6 +69,8 @@ public class RetrainScheduler : BackgroundService
                 intervalDays = _intervalDays,
                 lastRetrainAt = DateTime.SpecifyKind(_lastRetrainAt, DateTimeKind.Utc),
                 nextRetrainAt = DateTime.SpecifyKind(_lastRetrainAt.AddDays(_intervalDays), DateTimeKind.Utc),
+                isRetraining = _running,
+                intervalLocked = IsIntervalLockedUnsafe(),
             };
         }
     }
@@ -99,10 +110,12 @@ public class RetrainScheduler : BackgroundService
             if (_running) return;
             _running = true;
         }
-        // Pause the monitoring loop while the scorer trains (it can't score during a retrain anyway).
-        await _activity.SetAsync(SystemActivity.Retraining);
+        Broadcast();
         try
         {
+            // Manual and scheduled retrains both queue naturally behind database maintenance.
+            await using var operation = await _operations.AcquireAsync(
+                SystemActivity.Retraining, ct);
             _logger.LogInformation("Retrain due - asking the scorer to retrain + reload");
             var client = _httpFactory.CreateClient();
             client.Timeout = TimeSpan.FromMinutes(15);   // training runs inside this request
@@ -122,7 +135,7 @@ public class RetrainScheduler : BackgroundService
         finally
         {
             lock (_lock) { _running = false; }
-            await _activity.SetAsync(SystemActivity.Idle);
+            Broadcast();
         }
     }
 

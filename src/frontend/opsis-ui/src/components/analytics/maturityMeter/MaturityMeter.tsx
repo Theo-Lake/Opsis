@@ -22,7 +22,7 @@ export default function MaturityMeter({
 	const hasData = percentReady !== undefined;
 
 	return (
-		<div className={`mat-card${compact ? " compact" : ""}`}>
+		<div data-tutorial="model-maturity" className={`mat-card${compact ? " compact" : ""}`}>
 			<div className="mat-head">
 				<span className="mat-label">{i18n.t("analytics.maturity")}</span>
 				<span className={`mat-pct${hasData ? "" : " nodata"}`}>

@@ -71,10 +71,9 @@ public class TelemetryHub : Hub
         return Task.CompletedTask;
     }
 
-    public Task SetRetrainDays(int days)
+    public Task<bool> SetRetrainDays(int days)
     {
-        _retrain.SetIntervalDays(days);
-        return Task.CompletedTask;
+        return Task.FromResult(_retrain.SetIntervalDays(days));
     }
 
     public Task SetWatchdog(bool enabled, int minutes)

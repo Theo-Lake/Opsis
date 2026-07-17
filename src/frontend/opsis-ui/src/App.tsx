@@ -19,6 +19,7 @@ import { MonitoringProvider } from "./context/MonitoringContext";
 import { ModesProvider } from "./context/ModesContext";
 import Database from "./pages/analyze/database/database";
 import { connection } from "./hooks/useTelemetry";
+import Tutorial from "./pages/tutorial/tutorial";
 
 // The toast host loads the same app with ?toasts=1 (MemoryRouter ignores real URLs, so a query
 // flag picks the mode). It renders ONLY the notification stack - no providers, router, or nav.
@@ -105,6 +106,7 @@ function App() {
 							<Route path="/settings" element={<Settings />} />
 							<Route path="/database" element={<Database />} />
 						</Routes>
+						<Tutorial />
 					</MemoryRouter>
 				</ModesProvider>
 			</MonitoringProvider>

@@ -374,7 +374,7 @@ public class PolicyEngine : IPolicyEngine
     // Recovery has no diagnosis to quote (the process is clean again), so the text is static.
     private void StepDown(int pid, Level to)
     {
-        Task<bool> action;
+        Task<ActionOutcome> action;
         if (to == Level.Idle)   // was Suspended: wake it, but keep it on the lowest priority
         {
             action = _processManager.AIautomation("resumeProcess", pid, ProcessPriorityClass.Normal,
@@ -397,11 +397,12 @@ public class PolicyEngine : IPolicyEngine
         _logger.LogInformation("ArgusAI stepped {Pid} down to {Level}", pid, to);
     }
 
-    private async Task CompleteActionAsync(Task<bool> action, int pid, Level attempted, Level revertTo,
+    private async Task CompleteActionAsync(Task<ActionOutcome> action, int pid, Level attempted, Level revertTo,
         string processName, string actionType, bool predicted, double ramFreedMb, bool newIntervention,
         double expectedCpu)
     {
-        if (await action)
+        var outcome = await action;
+        if (outcome == ActionOutcome.Executed)
         {
             _metrics.RecordAction(predicted, ramFreedMb, newIntervention);
             await _actionHistory.RecordAsync(processName, actionType, predicted, ramFreedMb);
@@ -420,6 +421,8 @@ public class PolicyEngine : IPolicyEngine
             return;
         }
 
+        await _actionHistory.RecordDeniedAsync(processName, actionType, outcome);
+
         if (_state.TryGetValue(pid, out var s) && s.level == attempted)
         {
             _state[pid] = (revertTo, 0, 0);
@@ -428,18 +431,23 @@ public class PolicyEngine : IPolicyEngine
         }
     }
 
-    private async Task RecordIfConfirmedAsync(Task<bool> action, int pid, string processName, string actionType, bool predicted)
+    private async Task RecordIfConfirmedAsync(Task<ActionOutcome> action, int pid, string processName, string actionType, bool predicted)
     {
-        if (!await action) return;
+        var outcome = await action;
+        if (outcome != ActionOutcome.Executed)
+        {
+            await _actionHistory.RecordDeniedAsync(processName, actionType, outcome);
+            return;
+        }
         _metrics.RecordAction(predicted, 0, true);
         await _actionHistory.RecordAsync(processName, actionType, predicted);
         _suspensionWatches.TryRemove(pid, out _);
         FlushCpuSavings(pid);
     }
 
-    private async Task CompleteRecoveryAsync(Task<bool> action, int pid, Level attempted, Level revertTo)
+    private async Task CompleteRecoveryAsync(Task<ActionOutcome> action, int pid, Level attempted, Level revertTo)
     {
-        if (await action)
+        if (await action == ActionOutcome.Executed)
         {
             if (revertTo == Level.Suspended)
                 _suspensionWatches.TryRemove(pid, out _);

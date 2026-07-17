@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Opsis.Backend.Models;
+using Opsis.Backend.Services;
 using Opsis.Backend.Storage.Entities;
 
 namespace Opsis.Backend.Storage;
@@ -9,15 +10,18 @@ public class StorageService : IStorageService
     private readonly ILogger<StorageService> _logger;
     private readonly IDbContextFactory<OpsisDbContext> _contextFactory;
     private readonly MonitoringState _state; // read Argus on/off at save time to label each row
+    private readonly SystemOperationCoordinator _operations;
     private static readonly Random _random = new();
 
     private const int RandomSampleSize = 15;
 
-    public StorageService(IDbContextFactory<OpsisDbContext> contextFactory, ILogger<StorageService> logger, MonitoringState state)
+    public StorageService(IDbContextFactory<OpsisDbContext> contextFactory, ILogger<StorageService> logger,
+        MonitoringState state, SystemOperationCoordinator operations)
     {
         _contextFactory = contextFactory;
         _logger = logger;
         _state = state;
+        _operations = operations;
     }
 
     public async Task SaveCpuReadingAsync(CpuReading reading)
@@ -25,6 +29,7 @@ public class StorageService : IStorageService
         if (!_state.StorageEnabled) return;
         try
         {
+            await using var writeLease = await _operations.AcquirePersistenceWriteAsync();
             using var context = await _contextFactory.CreateDbContextAsync();
             context.CpuReadings.Add(new CpuData
             {
@@ -53,6 +58,7 @@ public class StorageService : IStorageService
         if (!_state.StorageEnabled) return;
         try
         {
+            await using var writeLease = await _operations.AcquirePersistenceWriteAsync();
             using var context = await _contextFactory.CreateDbContextAsync();
             context.RamReadings.Add(new RamData
             {
@@ -82,6 +88,7 @@ public class StorageService : IStorageService
         if (!_state.StorageEnabled) return;
         try
         {
+            await using var writeLease = await _operations.AcquirePersistenceWriteAsync();
             using var context = await _contextFactory.CreateDbContextAsync();
             context.GpuReadings.Add(new GpuData
             {
@@ -111,6 +118,7 @@ public class StorageService : IStorageService
         if (!_state.StorageEnabled) return;
         try
         {
+            await using var writeLease = await _operations.AcquirePersistenceWriteAsync();
             using var context = await _contextFactory.CreateDbContextAsync();
 
             // Top 10 CPU + top 10 RAM + all suspicious, deduplicated by PID

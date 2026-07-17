@@ -6,7 +6,7 @@ export interface CompMetric {
 	key: string;
 	label: string;
 	unit: string;
-	betterLower: boolean;
+	betterLower: boolean | null; // null = informational direction, not good/bad
 	on: number | null;
 	off: number | null;
 }
@@ -30,7 +30,7 @@ export interface Series {
 	withAvg: number | null;
 	withoutAvg: number | null;
 }
-export const useSeries = (metric: "cpu" | "ram") =>
+export const useSeries = (metric: "cpu" | "ram" | "gpu") =>
 	useCachedJson<Series>(`${API}/series?metric=${metric}`);
 
 export interface Distribution {
@@ -38,7 +38,7 @@ export interface Distribution {
 	withBins: number[];
 	withoutBins: number[];
 }
-export const useDistribution = (metric: "cpu" | "ram") =>
+export const useDistribution = (metric: "cpu" | "ram" | "gpu") =>
 	useCachedJson<Distribution>(`${API}/distribution?metric=${metric}`);
 
 export interface Maturity {

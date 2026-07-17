@@ -171,6 +171,7 @@ export default function Database() {
 							</span>
 						</div>
 						<button
+							data-tutorial="database-storage"
 							className="db-store-btn"
 							onClick={() =>
 								storing ? setShowStorageOff(true) : setStorageEnabled(true)

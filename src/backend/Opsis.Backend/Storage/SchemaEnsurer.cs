@@ -96,10 +96,18 @@ public static class SchemaEnsurer
                 Day TEXT NOT NULL, ProcessName TEXT NOT NULL, ActionType TEXT NOT NULL,
                 Count INTEGER NOT NULL, RamFreedMb REAL NOT NULL,
                 CpuSecondsSaved REAL NOT NULL, PredictedCount INTEGER NOT NULL,
+                DeniedCount INTEGER NOT NULL DEFAULT 0,
+                UserDeniedCount INTEGER NOT NULL DEFAULT 0,
+                ExpiredCount INTEGER NOT NULL DEFAULT 0,
+                PolicyDeniedCount INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (Day, ProcessName, ActionType)
             );
             """);
         Execute(conn, "CREATE INDEX IF NOT EXISTS IX_ArgusActionDaily_Day ON ArgusActionDaily(Day);");
+        EnsureColumn(conn, "ArgusActionDaily", "DeniedCount", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(conn, "ArgusActionDaily", "UserDeniedCount", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(conn, "ArgusActionDaily", "ExpiredCount", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(conn, "ArgusActionDaily", "PolicyDeniedCount", "INTEGER NOT NULL DEFAULT 0");
 
         Execute(conn, "CREATE INDEX IF NOT EXISTS IX_ProcessReadings_NameTimestamp ON ProcessReadings(Name, Timestamp, ArgusEnabled);");
         Execute(conn, "CREATE INDEX IF NOT EXISTS IX_ProcessReadings_Retention ON ProcessReadings(Timestamp, IsSuspicious, RiskScore);");
@@ -121,5 +129,11 @@ public static class SchemaEnsurer
             if (string.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase))
                 return true;
         return false;
+    }
+
+    private static void EnsureColumn(DbConnection connection, string table, string column, string definition)
+    {
+        if (HasColumn(connection, table, column)) return;
+        Execute(connection, $"ALTER TABLE {table} ADD COLUMN {column} {definition};");
     }
 }

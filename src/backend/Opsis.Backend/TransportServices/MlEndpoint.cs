@@ -17,6 +17,12 @@ public sealed record ModelEvaluationMetrics(
     string ModelArtifactSha256,
     string Basis);
 
+public sealed record ModelMetricsProbe(
+    bool ScorerReachable,
+    string Status,
+    string? Reason,
+    ModelEvaluationMetrics? Metrics);
+
 public class MlEndpoint
 {
     // After a failure, don't re-attempt for this long - a dead scorer would otherwise cost a
@@ -55,19 +61,37 @@ public class MlEndpoint
     }
 
     public async Task<ModelEvaluationMetrics?> GetModelMetricsAsync(CancellationToken cancellationToken)
+        => (await ProbeModelMetricsAsync(cancellationToken)).Metrics;
+
+    public async Task<ModelMetricsProbe> ProbeModelMetricsAsync(CancellationToken cancellationToken)
     {
         try
         {
             var resp = await _http.GetAsync("http://127.0.0.1:8077/model-metrics", cancellationToken);
-            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                string? reason = null;
+                try
+                {
+                    var body = await resp.Content.ReadFromJsonAsync<Dictionary<string, string>>(
+                        cancellationToken: cancellationToken);
+                    if (body is not null)
+                        reason = body.GetValueOrDefault("reason") ?? body.GetValueOrDefault("detail");
+                }
+                catch { }
+                return new(true, "not-available", reason ?? "scorer-returned-404", null);
+            }
             resp.EnsureSuccessStatusCode();
-            return await resp.Content.ReadFromJsonAsync<ModelEvaluationMetrics>(
+            var metrics = await resp.Content.ReadFromJsonAsync<ModelEvaluationMetrics>(
                 cancellationToken: cancellationToken);
+            return metrics is null
+                ? new(true, "not-available", "empty-response", null)
+                : new(true, "available", null, metrics);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {
             _logger.LogDebug("Model evaluation unavailable: {Message}", e.Message);
-            return null;
+            return new(false, "unreachable", e.Message, null);
         }
     }
 }

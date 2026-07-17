@@ -124,7 +124,7 @@ public class ProcessManager : IProcessManager
 
     // Returns true when the action actually ran, false when the user denied it (or a popup for
     // this pid was already pending) - PolicyEngine uses this to roll back its ladder state.
-    public async Task<bool> AIautomation(string decision, int pid, ProcessPriorityClass priority, string reason = "")
+    public async Task<ActionOutcome> AIautomation(string decision, int pid, ProcessPriorityClass priority, string reason = "")
     {
         try
         {
@@ -132,8 +132,10 @@ public class ProcessManager : IProcessManager
             // (no thread blocked) until the user answers ITS popup - other processes' popups run
             // in parallel.
             if (decision == "killProcess" || _state.SafeMode)
-                if (!await _actionConfirmation.RequestAsync(decision, pid, reason))
-                    return false;
+            {
+                var confirmation = await _actionConfirmation.RequestAsync(decision, pid, reason);
+                if (confirmation != ActionOutcome.Executed) return confirmation;
+            }
 
                 if (decision == "killProcess")
                 {
@@ -166,14 +168,14 @@ public class ProcessManager : IProcessManager
                     restorePriorityProcessById(pid);
                 }
 
-                return true;
+                return ActionOutcome.Executed;
         }
         catch (Exception e)
         {
             // Must NOT rethrow: this runs fire-and-forget from PolicyEngine, so an escaping
             // exception becomes an unobserved task fault. Log and report "didn't run" instead.
             _logger.LogError(e, "AIautomation failed for {Decision} on {Pid}", decision, pid);
-            return false;
+            return ActionOutcome.Failed;
         }
     }
 }

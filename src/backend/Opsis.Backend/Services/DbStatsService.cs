@@ -49,6 +49,12 @@ public class DbStatsService
     // Warm the cache at startup so the first Database-page load is already instant.
     public void Warm() => Kick();
 
+    public object? ReportSnapshot()
+    {
+        var snapshot = Read();
+        return snapshot is null ? null : new { stats = snapshot.Stats, trends = snapshot.Trends };
+    }
+
     private Cache? Read()
     {
         var c = _cache;

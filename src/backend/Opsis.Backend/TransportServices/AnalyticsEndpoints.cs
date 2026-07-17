@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Opsis.Backend.Storage;
+using Opsis.Backend.Collectors.CPU;
 
 namespace Opsis.Backend.TransportServices;
 
@@ -16,6 +17,7 @@ public static class AnalyticsEndpoints
         {
             ["cpu"] = ("CpuReadings", "Usage"),
             ["ram"] = ("RamReadings", "UsagePercentage"),
+            ["gpu"] = ("GpuReadings", "Usage"),
         };
 
     public static void MapAnalyticsEndpoints(this WebApplication app)
@@ -46,17 +48,30 @@ public static class AnalyticsEndpoints
                 })
                 .ToListAsync();
 
+            var gpu = await db.GpuReadings.GroupBy(x => x.ArgusEnabled)
+                .Select(g => new
+                {
+                    on = g.Key,
+                    avgUsage = g.Average(x => (double)x.Usage),
+                    avgTemp = g.Average(x => (double)x.Temperature),
+                    avgVram = g.Average(x => (double)x.VRamUsagePercent),
+                })
+                .ToListAsync();
+
             var cpuOn = cpu.FirstOrDefault(x => x.on);
             var cpuOff = cpu.FirstOrDefault(x => !x.on);
             var ramOn = ram.FirstOrDefault(x => x.on);
             var ramOff = ram.FirstOrDefault(x => !x.on);
+            var gpuOn = gpu.FirstOrDefault(x => x.on);
+            var gpuOff = gpu.FirstOrDefault(x => !x.on);
 
             var metrics = new[]
             {
-                new { key = "avgCpu", label = "Avg CPU", unit = "%", betterLower = true, on = cpuOn?.avgUsage, off = cpuOff?.avgUsage },
-                new { key = "avgRam", label = "Avg RAM", unit = "%", betterLower = true, on = ramOn?.avgUsage, off = ramOff?.avgUsage },
-                new { key = "peakRam", label = "Peak RAM", unit = "%", betterLower = true, on = ramOn?.peak, off = ramOff?.peak },
-                new { key = "avgTemp", label = "Avg Temp", unit = "°C", betterLower = true, on = cpuOn?.avgTemp, off = cpuOff?.avgTemp },
+                new { key = "avgCpu", label = "Avg CPU", unit = "%", betterLower = (bool?)true, on = cpuOn?.avgUsage, off = cpuOff?.avgUsage },
+                new { key = "avgRam", label = "Avg RAM", unit = "%", betterLower = (bool?)true, on = ramOn?.avgUsage, off = ramOff?.avgUsage },
+                // Utilization is contextual, so null tells the UI not to label either direction good.
+                new { key = "avgGpu", label = "Avg GPU", unit = "%", betterLower = (bool?)null, on = gpuOn?.avgUsage, off = gpuOff?.avgUsage },
+                new { key = "avgGpuTemp", label = "Avg GPU Temp", unit = "°C", betterLower = (bool?)true, on = gpuOn?.avgTemp, off = gpuOff?.avgTemp },
             };
 
             // Total rows per Argus state across all four tables (+ a proportional byte estimate).
@@ -160,7 +175,8 @@ public static class AnalyticsEndpoints
             return Results.Json(new { percentReady, daysOfData, baselineHours, confidence });
         });
 
-        app.MapGet("/api/analytics/efficiency", async (IDbContextFactory<OpsisDbContext> factory) =>
+        app.MapGet("/api/analytics/efficiency", async (
+            IDbContextFactory<OpsisDbContext> factory, ICpuCollector cpuCollector) =>
         {
             await using var db = await factory.CreateDbContextAsync();
             var since = DateTime.UtcNow.AddHours(-24);
@@ -181,14 +197,16 @@ public static class AnalyticsEndpoints
 
             var cpuScore = cpu is null ? (int?)null : ScoreCpu(cpu.Usage, cpu.Throttled / (double)cpu.Count);
             var ramScore = ram is null ? (int?)null : ScoreRam(ram.Usage, ram.PageFileActive / (double)ram.Count);
-            var thermalScore = cpu?.Temperature is double temperature ? ScoreThermal(temperature) : (int?)null;
+            var thermalSensorValid = cpuCollector.GetTemperatureSource() == "libre-hardware-monitor";
+            var thermalScore = thermalSensorValid && cpu?.Temperature is double temperature
+                ? ScoreThermal(temperature) : (int?)null;
             var score = Composite(cpuScore, ramScore, thermalScore);
-            var history = await ReadEfficiencyHistoryAsync(db, 14);
+            var history = await ReadEfficiencyHistoryAsync(db, 14, thermalSensorValid);
             var deltaValue = history.Count >= 8 ? history[^1].score - history[^8].score : (int?)null;
 
             return Results.Json(new
             {
-                score, deltaPoints = deltaValue,
+                score, deltaPoints = deltaValue, thermalSensorValid,
                 history = history.Select(x => x.score),
                 subScores = new object[]
                 {
@@ -213,7 +231,17 @@ public static class AnalyticsEndpoints
             double cumulative = 0;
             var ramHistory = dailyRam.Select(x => new { x.label, value = Math.Round(cumulative += x.value, 1) }).ToList();
             var actions = rows.GroupBy(x => x.ActionType)
-                .Select(g => new { type = g.Key, count = g.Sum(x => x.Count) }).OrderByDescending(x => x.count).ToList();
+                .Select(g => new
+                {
+                    type = g.Key,
+                    count = g.Sum(x => x.Count),
+                    predictedCount = g.Sum(x => x.PredictedCount),
+                    reactiveCount = g.Sum(x => x.Count) - g.Sum(x => x.PredictedCount),
+                    deniedCount = g.Sum(x => x.DeniedCount),
+                    userDeniedCount = g.Sum(x => x.UserDeniedCount),
+                    expiredCount = g.Sum(x => x.ExpiredCount),
+                    policyDeniedCount = g.Sum(x => x.PolicyDeniedCount),
+                }).OrderByDescending(x => x.count).ToList();
             var wins = rows.GroupBy(x => x.ProcessName)
                 .Select(g => new { name = g.Key, actions = g.Sum(x => x.Count), ramFreedMb = Math.Round(g.Sum(x => x.RamFreedMb), 1) })
                 .OrderByDescending(x => x.ramFreedMb).ThenByDescending(x => x.actions).Take(5).ToList();
@@ -225,13 +253,25 @@ public static class AnalyticsEndpoints
                     value = Math.Round(g.Sum(x => x.CpuSecondsSaved) / 3600, 3),
                 }).ToList();
 
+            var totalActions = rows.Sum(x => x.Count);
+            var predictedActions = rows.Sum(x => x.PredictedCount);
+            var deniedActions = rows.Sum(x => x.DeniedCount);
             return Results.Json(new
             {
-                totalActions = rows.Sum(x => x.Count),
+                totalActions,
+                predictedActions,
+                reactiveActions = totalActions - predictedActions,
+                deniedActions,
+                userDeniedActions = rows.Sum(x => x.UserDeniedCount),
+                expiredActions = rows.Sum(x => x.ExpiredCount),
+                policyDeniedActions = rows.Sum(x => x.PolicyDeniedCount),
+                operationalPredictiveRate = totalActions > 0
+                    ? Math.Round((double)predictedActions / totalActions, 4) : (double?)null,
+                denialRate = totalActions + deniedActions > 0
+                    ? Math.Round((double)deniedActions / (totalActions + deniedActions), 4) : (double?)null,
                 appsOptimized = rows.Where(x => x.Count > 0).Select(x => x.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
                 totalRamFreedMb = Math.Round(rows.Sum(x => x.RamFreedMb), 1),
                 cpuSecondsSaved = Math.Round(cpuSeconds, 1),
-                cpuHoursSaved = cpuSeconds > 0 ? Math.Round(cpuSeconds / 3600, 1) : (double?)null,
                 ramHistory,
                 cpuHistory,
                 actions,
@@ -250,7 +290,8 @@ public static class AnalyticsEndpoints
         return present.Length == 0 ? null : (int)Math.Round(present.Average());
     }
 
-    private static async Task<List<(string day, int score)>> ReadEfficiencyHistoryAsync(OpsisDbContext db, int days)
+    private static async Task<List<(string day, int score)>> ReadEfficiencyHistoryAsync(
+        OpsisDbContext db, int days, bool thermalSensorValid)
     {
         var since = DateTime.UtcNow.Date.AddDays(-days + 1);
         var cpu = await db.CpuReadings.Where(x => x.Timestamp >= since)
@@ -276,7 +317,7 @@ public static class AnalyticsEndpoints
             var score = Composite(
                 c is null ? null : ScoreCpu(c.Usage, c.Throttled / (double)c.Count),
                 r is null ? null : ScoreRam(r.Usage, r.PageFileActive / (double)r.Count),
-                c?.Temperature is double temperature ? ScoreThermal(temperature) : null);
+                thermalSensorValid && c?.Temperature is double temperature ? ScoreThermal(temperature) : null);
             if (score is int value) result.Add((day.ToString("yyyy-MM-dd"), value));
         }
         return result;

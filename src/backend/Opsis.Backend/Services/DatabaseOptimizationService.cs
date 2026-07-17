@@ -11,18 +11,18 @@ public sealed class DatabaseOptimizationService : BackgroundService
     private const int RawAnomalyRetentionDays = 90;
     private readonly IDbContextFactory<OpsisDbContext> _factory;
     private readonly ILogger<DatabaseOptimizationService> _logger;
-    private readonly SystemActivityService _activity;
+    private readonly SystemOperationCoordinator _operations;
     private readonly Channel<bool> _requests = Channel.CreateBounded<bool>(1);
     private int _queuedOrRunning;
 
     public DatabaseOptimizationService(
         IDbContextFactory<OpsisDbContext> factory,
         ILogger<DatabaseOptimizationService> logger,
-        SystemActivityService activity)
+        SystemOperationCoordinator operations)
     {
         _factory = factory;
         _logger = logger;
-        _activity = activity;
+        _operations = operations;
     }
 
     public async Task<bool> QueueAsync(CancellationToken cancellationToken)
@@ -67,10 +67,12 @@ public sealed class DatabaseOptimizationService : BackgroundService
 
         await foreach (var _ in _requests.Reader.ReadAllAsync(stoppingToken))
         {
-            // Pause the monitoring loop while we roll up + VACUUM, then release it.
-            await _activity.SetAsync(SystemActivity.OptimizingDatabase);
             try
             {
+                // Queue naturally behind delete/retrain while _queuedOrRunning prevents another
+                // optimization from entering the global queue.
+                await using var operation = await _operations.AcquireAsync(
+                    SystemActivity.OptimizingDatabase, stoppingToken);
                 await OptimizeAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -85,7 +87,6 @@ public sealed class DatabaseOptimizationService : BackgroundService
             finally
             {
                 Interlocked.Exchange(ref _queuedOrRunning, 0);
-                await _activity.SetAsync(SystemActivity.Idle);
             }
         }
     }

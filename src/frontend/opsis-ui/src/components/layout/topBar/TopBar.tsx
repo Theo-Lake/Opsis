@@ -74,6 +74,7 @@ export default function TopBar({ title, paused, activity, onToggle }: TopBarProp
 				</div>
 
 				<button
+					data-tutorial="pause-button"
 					className={`pause-btn${paused ? " resume" : ""}`}
 					onClick={onToggle}
 					disabled={busy}

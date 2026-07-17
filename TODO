@@ -94,3 +94,70 @@ COMPLETED TASKS
 [x] - Make Safe Mode in Settings functional.
 
 [x] - Create database-backed performance measurements for With Argus and Without Argus.
+
+OPSIS V2
+========
+
+[ ] - Move always-on ML inference from Python into the .NET backend.
+    [ ] - Keep Python only for occasional model retraining and evaluation.
+    [ ] - Export the Isolation Forest, thresholds, feature order, and per-app baselines in a format
+        the backend can load.
+    [ ] - Evaluate ONNX Runtime versus a small native C# tree evaluator.
+    [ ] - Preserve exact feature transforms, per-name thresholds, z-rules, climb rules, and scorer
+        parity tests before removing the Python inference service.
+    Expected impact: largest reduction in persistent RAM by removing the always-running Python,
+    pandas, scikit-learn, and FastAPI process.
+
+[ ] - Reduce Python scorer allocations as an intermediate step.
+    [ ] - Pass numeric arrays directly to the model instead of rebuilding a pandas DataFrame every
+        scoring tick, if the trained model supports it safely.
+    [ ] - Keep pandas in training/evaluation scripts only where possible.
+    Expected impact: lower allocation pressure and scoring CPU while Python inference still exists.
+
+[ ] - Redesign process collection for lower CPU usage.
+    [ ] - Cache static metadata such as executable path, signature, parent identity, and product
+        metadata when a PID first appears.
+    [ ] - Do not verify executable signatures or read static metadata every tick.
+    [ ] - Calculate CPU usage from consecutive process-time snapshots instead of waiting per process.
+    [ ] - Check full thread suspension state only for Argus-tracked processes or a process currently
+        being inspected by the user.
+    [ ] - Prune cached metadata safely on process exit and protect against PID reuse.
+    Expected impact: likely the largest reduction in continuous CPU usage.
+
+[ ] - Eliminate duplicate process enumeration.
+    [ ] - Audit ProcessCollectionService and Worker to confirm whether both independently collect
+        the same process snapshot.
+    [ ] - Produce one shared snapshot per interval for live telemetry, database sampling, ML scoring,
+        PolicyEngine, Risk, and the Processes page.
+    Expected impact: avoid performing the most expensive collector work twice.
+
+[ ] - Batch SQLite telemetry persistence.
+    [ ] - Replace the four per-tick CPU, process, RAM, and GPU SaveChanges operations with one queued
+        telemetry batch, one DbContext, and one transaction.
+    [ ] - Keep database writes off the collector's timing-critical path with a bounded single-writer
+        queue and an explicit overflow policy.
+    [ ] - Preserve the Database storage on/off gate at the batch boundary.
+    Expected impact: fewer allocations, SQLite locks, context creations, and disk operations.
+
+[ ] - Add adaptive collection intervals.
+    [ ] - Keep fast sampling during active pressure, Argus intervention, or relevant open views.
+    [ ] - Slow normal background sampling to roughly 2-3 seconds.
+    [ ] - Slow minimized/idle sampling to roughly 5 seconds where safe.
+    [ ] - Give expensive hardware sensors and static process metadata independent slower schedules.
+    [ ] - Verify that slower sampling does not break ML rate/climb features or watchdog timing.
+    Expected impact: substantially lower idle CPU and battery usage.
+
+[ ] - Bound frontend history and query caches.
+    [ ] - Keep only the number of live points each chart can display.
+    [ ] - Add cache size limits, TTLs, and explicit invalidation for long-running sessions.
+    [ ] - Confirm page navigation does not retain obsolete chart arrays or duplicate SignalR handlers.
+    Expected impact: prevent gradual frontend RAM growth during long sessions.
+
+[ ] - Measure V2 changes with repeatable performance benchmarks.
+    [ ] - Record combined working set and CPU for the Tauri frontend, .NET backend, and Python scorer.
+    [ ] - Compare development and release builds under the same idle, monitoring, and Argus-scoring
+        workloads.
+    [ ] - Track collection latency, scoring latency, dropped batches, SQLite write time, and memory
+        before and after every optimization.
+    Recommended order: remove duplicate collection, cache process metadata/remove waits, batch SQLite
+    writes, add adaptive sampling, then move inference into .NET.

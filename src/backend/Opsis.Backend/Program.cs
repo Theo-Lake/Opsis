@@ -49,7 +49,9 @@ builder.Services.AddSingleton<ModelMetricsService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ModelMetricsService>());
 builder.Services.AddSingleton<ArgusActionHistory>();
 builder.Services.AddSingleton<SystemActivityService>();
+builder.Services.AddSingleton<SystemOperationCoordinator>();
 builder.Services.AddSingleton<DbStatsService>();
+builder.Services.AddSingleton<AlphaReportService>();
 builder.Services.AddSingleton<DatabaseOptimizationService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DatabaseOptimizationService>());
 builder.Services.AddSingleton<IProcessManager, ProcessManager>();
@@ -104,6 +106,7 @@ app.Services.GetRequiredService<ArgusFeed>().MapEndpoint(app);
 app.Services.GetRequiredService<ArgusMetrics>().MapEndpoint(app);
 app.Services.GetRequiredService<ModelMetricsService>().MapEndpoint(app);
 app.Services.GetRequiredService<RetrainScheduler>().MapEndpoint(app);
+app.Services.GetRequiredService<AlphaReportService>().MapEndpoint(app);
 
 var dbStats = app.Services.GetRequiredService<DbStatsService>();
 dbStats.MapEndpoint(app);

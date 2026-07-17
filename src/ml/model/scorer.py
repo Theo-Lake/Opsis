@@ -53,7 +53,7 @@ def _load_evaluation():
     evaluate.py writes atomically, and the model hash prevents an evaluation from an older
     retrain being presented as the accuracy of a newer detector.
     """
-    global EVALUATION
+    global EVALUATION, EVALUATION_REASON
     here = os.path.dirname(os.path.abspath(__file__))
     evaluation_path = os.path.join(here, "artifacts", "model_evaluation.json")
     model_path = os.path.join(here, "artifacts", "opsis_detector.joblib")
@@ -65,11 +65,18 @@ def _load_evaluation():
         if evaluation.get("modelArtifactSha256") != model_sha256:
             print("[metrics] model evaluation is stale; accuracy will remain unavailable", flush=True)
             EVALUATION = None
+            EVALUATION_REASON = "model-evaluation-sha-mismatch"
             return
         EVALUATION = evaluation
-    except (OSError, ValueError) as exc:
+        EVALUATION_REASON = None
+    except FileNotFoundError as exc:
         print(f"[metrics] model evaluation unavailable: {exc}", flush=True)
         EVALUATION = None
+        EVALUATION_REASON = "evaluation-artifact-missing"
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"[metrics] model evaluation unavailable: {exc}", flush=True)
+        EVALUATION = None
+        EVALUATION_REASON = "evaluation-artifact-invalid"
 
 
 _load_evaluation()
@@ -103,7 +110,7 @@ class Req(BaseModel):
 def model_metrics():
     """Return the cached evaluation; never calculate metrics in a request."""
     if EVALUATION is None:
-        raise HTTPException(status_code=404, detail="The current model has not been evaluated")
+        raise HTTPException(status_code=404, detail=EVALUATION_REASON or "model-not-evaluated")
     return EVALUATION
 
 

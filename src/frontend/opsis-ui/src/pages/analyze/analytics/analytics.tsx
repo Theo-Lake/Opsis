@@ -96,7 +96,7 @@ export default function Analytics() {
 			unit: m?.unit,
 			on: m?.on ?? undefined,
 			off: m?.off ?? undefined,
-			betterLower: m?.betterLower ?? true,
+			betterLower: m ? m.betterLower : true,
 		};
 	};
 
@@ -172,8 +172,8 @@ export default function Analytics() {
 				<div className="ab-tiles-row">
 					<ComparisonTile {...tile("avgCpu", t("analytics.avgCpu"))} />
 					<ComparisonTile {...tile("avgRam", t("analytics.avgRam"))} />
-					<ComparisonTile {...tile("peakRam", t("analytics.peakRam"))} />
-					<ComparisonTile {...tile("avgTemp", t("analytics.avgTemp"))} />
+					<ComparisonTile {...tile("avgGpu", t("analyticsGpuUsage"))} />
+					<ComparisonTile {...tile("avgGpuTemp", t("analyticsGpuTemp"))} />
 				</div>
 
 				<div className="charts-row">
