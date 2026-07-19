@@ -91,6 +91,10 @@ public class PolicyEngine : IPolicyEngine
 
     public void Evaluate(List<ProcessDiagnosis> diagnosis)
     {
+        // Defense in depth: callers must never be able to apply a stale diagnosis after Argus
+        // was disabled, even if their own pre-flight check raced with the settings update.
+        if (!_monitoring.ArgusEnabled) return;
+
         // Build lookups for this tick from the last collector snapshot: risk (one Analyze() per
         // process) and current RAM footprint (for the RAM-reclaimed metric on suspend).
         var snapshot = _processCache.Get();

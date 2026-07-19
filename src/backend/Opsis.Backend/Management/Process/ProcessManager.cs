@@ -128,6 +128,10 @@ public class ProcessManager : IProcessManager
     {
         try
         {
+            if (!_state.ArgusEnabled)
+                return ActionOutcome.PolicyDenied;
+            var argusGeneration = _state.ArgusGeneration;
+
             // Kills ALWAYS ask; everything else asks only in SafeMode. The await parks this call
             // (no thread blocked) until the user answers ITS popup - other processes' popups run
             // in parallel.
@@ -136,6 +140,11 @@ public class ProcessManager : IProcessManager
                 var confirmation = await _actionConfirmation.RequestAsync(decision, pid, reason);
                 if (confirmation != ActionOutcome.Executed) return confirmation;
             }
+
+                // The user may turn Argus off while a confirmation is open. Approval from an
+                // older session must never execute after that boundary.
+                if (!_state.ArgusEnabled || _state.ArgusGeneration != argusGeneration)
+                    return ActionOutcome.PolicyDenied;
 
                 if (decision == "killProcess")
                 {

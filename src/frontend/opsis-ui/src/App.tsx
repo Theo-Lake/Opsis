@@ -53,47 +53,59 @@ function App() {
 		let cancelled = false;
 		let argusRetry: ReturnType<typeof setTimeout> | undefined;
 		let killRetry: ReturnType<typeof setTimeout> | undefined;
+		let safeModeRetry: ReturnType<typeof setTimeout> | undefined;
 		try {
 			const raw = localStorage.getItem("opsis-settings");
-			if (!raw) return;
-			const s = JSON.parse(raw);
+			const s = JSON.parse(raw ?? "{}");
 			const killAllowed = s.allowKill === true;
+			const safeMode = s.safeMode !== false;
+			// "Start Argus automatically" is the startup authority. Missing/false stays safely off.
+			const argusEnabled = s.argusStartup === true;
 			const syncKillPermission = () => {
 				if (cancelled) return;
 				connection.invoke("SetArgusKillAllowed", killAllowed).catch(() => {
 					if (!cancelled) killRetry = setTimeout(syncKillPermission, 3000);
 				});
 			};
+			const syncSafeMode = () => {
+				if (cancelled) return;
+				connection.invoke("SetSafeMode", safeMode).catch(() => {
+					if (!cancelled) safeModeRetry = setTimeout(syncSafeMode, 3000);
+				});
+			};
+			const syncArgus = () => {
+				if (cancelled) return;
+				connection.invoke("SetArgusEnabled", argusEnabled).catch(() => {
+					if (!cancelled) argusRetry = setTimeout(syncArgus, 3000);
+				});
+			};
 			syncKillPermission();
-			// The backend safely defaults this permission off after a restart. Restore the saved
-			// choice when SignalR reconnects without requiring the user to revisit Settings.
-			connection.onreconnected(syncKillPermission);
+			syncSafeMode();
+			syncArgus();
+			// Keep the backend aligned after any restart/reconnect without requiring Settings
+			// or the Argus page to mount.
+			connection.onreconnected(() => {
+				syncKillPermission();
+				syncSafeMode();
+				syncArgus();
+			});
 			if (s.minimiseToTray !== undefined) {
 				invoke("set_minimise_to_tray", {
 					enabled: s.minimiseToTray,
 				}).catch(console.error);
 			}
-			if (s.argusStartup !== undefined) {
-				const enabled = s.argusStartup === true;
-				// Make every useArgusSettings consumer agree with the boot decision.
-				localStorage.setItem(
-					"opsis-settings",
-					JSON.stringify({ ...s, argusEnabled: enabled }),
-				);
-				const syncArgus = () => {
-					if (cancelled) return;
-					connection.invoke("SetArgusEnabled", enabled).catch(() => {
-						if (!cancelled) argusRetry = setTimeout(syncArgus, 3000);
-					});
-				};
-				syncArgus();
-			}
+			// Make every useArgusSettings consumer agree with the boot decision.
+			localStorage.setItem(
+				"opsis-settings",
+				JSON.stringify({ ...s, argusEnabled }),
+			);
 		} catch {}
 		ensureToastHost().catch(console.error);
 		return () => {
 			cancelled = true;
 			if (argusRetry) clearTimeout(argusRetry);
 			if (killRetry) clearTimeout(killRetry);
+			if (safeModeRetry) clearTimeout(safeModeRetry);
 		};
 	}, []);
 

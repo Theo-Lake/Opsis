@@ -72,7 +72,7 @@ public class TelemetryHub : Hub
 
     public Task SetArgusEnabled(bool on)
     {
-        _state.ArgusEnabled = on;
+        _state.SetArgusEnabled(on);
         if (!on) _policyEngine.ReleaseAll();   // never leave processes frozen behind Argus's back
         return Task.CompletedTask;
     }

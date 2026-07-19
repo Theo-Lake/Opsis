@@ -12,7 +12,18 @@ public class MonitoringState
 
     // Master Argus switch: off = no scoring, no policy, no actions (and anything currently
     // restricted gets released on the way out).
-    public bool ArgusEnabled { get; set; } = true;
+    // Fail closed on backend startup. The frontend restores the user's saved startup preference
+    // after SignalR connects; until then no scoring or policy action is allowed.
+    private volatile bool _argusEnabled;
+    private long _argusGeneration;
+    public bool ArgusEnabled => _argusEnabled;
+    public long ArgusGeneration => Interlocked.Read(ref _argusGeneration);
+
+    public void SetArgusEnabled(bool enabled)
+    {
+        _argusEnabled = enabled;
+        Interlocked.Increment(ref _argusGeneration);
+    }
 
     // Database-page storage switch. Collection, live telemetry, ML scoring, and policy evaluation
     // continue while this is false; only new telemetry persistence is skipped.

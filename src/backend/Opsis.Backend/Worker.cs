@@ -135,6 +135,7 @@ public class Worker : BackgroundService
             // stacking overlapping scoring runs when the scorer is slow.
             if (_monitoringState.ArgusEnabled && !_argusBusy)
             {
+                var argusGeneration = _monitoringState.ArgusGeneration;
                 //TODO add disk later and Time to ML
                 var request = new MlScoreRequest(
                     new MlSystem(cpuReading.Usage, ramReading.UsagePercentage,
@@ -148,6 +149,11 @@ public class Worker : BackgroundService
                     try
                     {
                         var diagnosis = await _mlEndpoint.ScoreAsync(request);
+                        // Turning Argus off invalidates every request already in flight. Comparing
+                        // the generation also rejects work from an older off/on session.
+                        if (!_monitoringState.ArgusEnabled ||
+                            _monitoringState.ArgusGeneration != argusGeneration)
+                            return;
                         _policyEngine.Evaluate(diagnosis);
                         if (diagnosis.Count > 0)
                             await TelemetryHub.BroadcastArgusScatterAsync(_telemetryHub, diagnosis);

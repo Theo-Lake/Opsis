@@ -11,13 +11,13 @@ namespace Opsis.Backend.TransportServices;
 // Uses the small system tables (Cpu/Ram = 1 row/tick), so it stays fast without caching.
 public static class AnalyticsEndpoints
 {
-    // metric key -> (table, column) for the with/without queries.
-    private static readonly Dictionary<string, (string table, string col)> Metrics =
+    // metric key -> raw table, raw usage column, and optimized daily-summary table.
+    private static readonly Dictionary<string, (string table, string col, string summary)> Metrics =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            ["cpu"] = ("CpuReadings", "Usage"),
-            ["ram"] = ("RamReadings", "UsagePercentage"),
-            ["gpu"] = ("GpuReadings", "Usage"),
+            ["cpu"] = ("CpuReadings", "Usage", "CpuDailySummaries"),
+            ["ram"] = ("RamReadings", "UsagePercentage", "RamDailySummaries"),
+            ["gpu"] = ("GpuReadings", "Usage", "GpuDailySummaries"),
         };
 
     public static void MapAnalyticsEndpoints(this WebApplication app)
@@ -100,39 +100,100 @@ public static class AnalyticsEndpoints
         });
 
         // Per-day avg WITH Argus vs a flat WITHOUT-Argus baseline line (feeds the ComparisonChart).
-        app.MapGet("/api/analytics/series", async (IDbContextFactory<OpsisDbContext> factory, string metric) =>
+        app.MapGet("/api/analytics/series", async (
+            IDbContextFactory<OpsisDbContext> factory, string metric, string? range) =>
         {
             if (!Metrics.TryGetValue(metric ?? "", out var m))
                 return Results.NotFound(new { error = "unknown metric" });
 
             await using var db = await factory.CreateDbContextAsync();
             var conn = await OpenAsync(db);
-
-            var perDay = new List<(string day, double avg)>();
-            using (var cmd = conn.CreateCommand())
+            var normalizedRange = range?.ToLowerInvariant() switch
             {
-                cmd.CommandText = $"SELECT date(Timestamp) d, AVG({m.col}) a FROM {m.table} WHERE ArgusEnabled = 1 GROUP BY d ORDER BY d";
+                "1d" => "1d",
+                "4w" => "4w",
+                _ => "1w",
+            };
+            var since = normalizedRange switch
+            {
+                "1d" => DateTime.UtcNow.AddDays(-1),
+                "4w" => DateTime.UtcNow.Date.AddDays(-27),
+                _ => DateTime.UtcNow.Date.AddDays(-6),
+            };
+
+            async Task<Dictionary<string, double>> ReadSeriesAsync(bool argusEnabled)
+            {
+                var points = new Dictionary<string, double>();
+                using var cmd = conn.CreateCommand();
+                if (normalizedRange == "1d")
+                {
+                    cmd.CommandText = $"""
+                        SELECT strftime('%Y-%m-%d %H:00', Timestamp) bucket, AVG({m.col}) average
+                        FROM {m.table}
+                        WHERE ArgusEnabled = $argus AND Timestamp >= $since
+                        GROUP BY bucket ORDER BY bucket;
+                        """;
+                }
+                else
+                {
+                    cmd.CommandText = $"""
+                        SELECT bucket, SUM(total) / SUM(samples) average
+                        FROM (
+                            SELECT date(Timestamp) bucket, SUM({m.col}) total, COUNT(*) samples
+                            FROM {m.table}
+                            WHERE ArgusEnabled = $argus AND Timestamp >= $since
+                            GROUP BY bucket
+                            UNION ALL
+                            SELECT Day bucket, UsageSum total, SampleCount samples
+                            FROM {m.summary}
+                            WHERE ArgusEnabled = $argus AND Day >= $sinceDay
+                        )
+                        GROUP BY bucket ORDER BY bucket;
+                        """;
+                    var sinceDay = cmd.CreateParameter();
+                    sinceDay.ParameterName = "$sinceDay";
+                    sinceDay.Value = since.ToString("yyyy-MM-dd");
+                    cmd.Parameters.Add(sinceDay);
+                }
+                var sinceParameter = cmd.CreateParameter();
+                sinceParameter.ParameterName = "$since";
+                sinceParameter.Value = since;
+                cmd.Parameters.Add(sinceParameter);
+                var argusParameter = cmd.CreateParameter();
+                argusParameter.ParameterName = "$argus";
+                argusParameter.Value = argusEnabled ? 1 : 0;
+                cmd.Parameters.Add(argusParameter);
                 using var r = await cmd.ExecuteReaderAsync();
                 while (await r.ReadAsync())
-                    if (!r.IsDBNull(0)) perDay.Add((r.GetString(0), Convert.ToDouble(r.GetValue(1))));
+                    if (!r.IsDBNull(0) && !r.IsDBNull(1))
+                        points[r.GetString(0)] = Convert.ToDouble(r.GetValue(1));
+                return points;
             }
-            var last = perDay.TakeLast(14).ToList();
 
-            var baseline = await ScalarAsync(conn, $"SELECT AVG({m.col}) FROM {m.table} WHERE ArgusEnabled = 0");
+            var withSeries = await ReadSeriesAsync(true);
+            var withoutSeries = await ReadSeriesAsync(false);
+            var buckets = withSeries.Keys.Concat(withoutSeries.Keys)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(bucket => bucket)
+                .ToList();
 
-            var labels = last.Select(p => FormatDay(p.day)).ToList();
-            var withData = last.Select(p => Math.Round(p.avg, 1)).ToList();
-            var withoutData = baseline is double b
-                ? Enumerable.Repeat(Math.Round(b, 1), last.Count).ToList()
-                : new List<double>();
+            var labels = buckets.Select(bucket => normalizedRange == "1d"
+                ? DateTime.Parse(bucket, CultureInfo.InvariantCulture).ToString("HH:mm")
+                : FormatDay(bucket)).ToList();
+            var withData = buckets.Select(bucket => withSeries.TryGetValue(bucket, out var value)
+                ? (double?)Math.Round(value, 1) : null).ToList();
+            var withoutData = buckets.Select(bucket => withoutSeries.TryGetValue(bucket, out var value)
+                ? (double?)Math.Round(value, 1) : null).ToList();
+            var withValues = withData.OfType<double>().ToList();
+            var withoutValues = withoutData.OfType<double>().ToList();
 
             return Results.Json(new
             {
                 labels,
                 withData,
                 withoutData,
-                withAvg = withData.Count > 0 ? Math.Round(withData.Average(), 1) : (double?)null,
-                withoutAvg = baseline is double bb ? Math.Round(bb, 1) : (double?)null,
+                withAvg = withValues.Count > 0 ? Math.Round(withValues.Average(), 1) : (double?)null,
+                withoutAvg = withoutValues.Count > 0 ? Math.Round(withoutValues.Average(), 1) : (double?)null,
             });
         });
 

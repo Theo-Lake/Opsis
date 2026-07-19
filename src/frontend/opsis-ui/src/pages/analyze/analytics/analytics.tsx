@@ -66,9 +66,11 @@ function diffLabel(s: Series | null, suffix: string): string | undefined {
 export default function Analytics() {
 	const { t } = useTranslation();
 	const [impactRange, setImpactRange] = useState<"1W" | "1M" | "All">("All");
+	const [cpuRange, setCpuRange] = useState<"1D" | "1W" | "4W">("1W");
+	const [ramRange, setRamRange] = useState<"1D" | "1W" | "4W">("1W");
 	const comparison = useComparison();
-	const cpuSeries = useSeries("cpu");
-	const ramSeries = useSeries("ram");
+	const cpuSeries = useSeries("cpu", cpuRange);
+	const ramSeries = useSeries("ram", ramRange);
 	const cpuDist = useDistribution("cpu");
 	const ramDist = useDistribution("ram");
 	const efficiency = useEfficiency();
@@ -177,6 +179,8 @@ export default function Analytics() {
 						withAvg={cpuSeries?.withAvg ?? undefined}
 						withoutAvg={cpuSeries?.withoutAvg ?? undefined}
 						diffLabel={diffLabel(cpuSeries, t("analytics.averageSuffix"))}
+						activeRange={cpuRange}
+						onRangeChange={(range) => setCpuRange(range as "1D" | "1W" | "4W")}
 					/>
 					<ComparisonChart
 						title={t("analytics.ramUsage")}
@@ -189,6 +193,8 @@ export default function Analytics() {
 						withAvg={ramSeries?.withAvg ?? undefined}
 						withoutAvg={ramSeries?.withoutAvg ?? undefined}
 						diffLabel={diffLabel(ramSeries, t("analytics.averageSuffix"))}
+						activeRange={ramRange}
+						onRangeChange={(range) => setRamRange(range as "1D" | "1W" | "4W")}
 					/>
 				</div>
 

@@ -25,13 +25,14 @@ export const useComparison = () => useCachedJson<Comparison>(`${API}/comparison`
 
 export interface Series {
 	labels: string[];
-	withData: number[];
-	withoutData: number[];
+	withData: (number | null)[];
+	withoutData: (number | null)[];
 	withAvg: number | null;
 	withoutAvg: number | null;
 }
-export const useSeries = (metric: "cpu" | "ram" | "gpu") =>
-	useCachedJson<Series>(`${API}/series?metric=${metric}`);
+export type ComparisonRange = "1D" | "1W" | "4W";
+export const useSeries = (metric: "cpu" | "ram" | "gpu", range: ComparisonRange = "1W") =>
+	useCachedJson<Series>(`${API}/series?metric=${metric}&range=${range.toLowerCase()}`);
 
 export interface Distribution {
 	binLabels: string[];
