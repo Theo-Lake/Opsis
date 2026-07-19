@@ -40,6 +40,7 @@ export default function EfficiencyScore({
 }: EfficiencyScoreProps) {
 	const hasScore = score !== undefined;
 	const hasHistory = history.length >= 2;
+	const deltaIsNegative = delta?.trim().startsWith("-") ?? false;
 	const subs: SubScore[] = subScores ?? DEFAULT_SUBS().map((label) => ({ label }));
 
 	const width = 520;
@@ -76,7 +77,7 @@ export default function EfficiencyScore({
 						{hasScore ? score : "—"}
 						<span className="eff-max">/100</span>
 					</span>
-					<span className={`eff-delta${hasScore ? "" : " nodata"}`}>
+					<span className={`eff-delta${!hasScore ? " nodata" : deltaIsNegative ? " negative" : ""}`}>
 						{hasScore ? delta ?? "" : i18n.t("analyticsExtra.noData")}
 					</span>
 				</div>

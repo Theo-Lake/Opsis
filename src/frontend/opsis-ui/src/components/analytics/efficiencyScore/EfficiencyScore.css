@@ -80,6 +80,10 @@
 	color: #22c55e;
 }
 
+.eff-delta.negative {
+	color: #ef4444;
+}
+
 .eff-delta.nodata {
 	color: rgba(255, 255, 255, 0.35);
 	font-weight: 400;

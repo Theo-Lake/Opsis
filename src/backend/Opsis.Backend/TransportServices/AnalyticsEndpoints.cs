@@ -202,7 +202,17 @@ public static class AnalyticsEndpoints
                 ? ScoreThermal(temperature) : (int?)null;
             var score = Composite(cpuScore, ramScore, thermalScore);
             var history = await ReadEfficiencyHistoryAsync(db, 14, thermalSensorValid);
-            var deltaValue = history.Count >= 8 ? history[^1].score - history[^8].score : (int?)null;
+            // Compare the live score with representative days from the previous calendar week.
+            // Date filtering stays correct when telemetry has gaps; list offsets do not.
+            var weekAgoStart = DateTime.UtcNow.Date.AddDays(-13);
+            var weekAgoEnd = DateTime.UtcNow.Date.AddDays(-7);
+            var baselineDays = history
+                .Where(x => x.day >= weekAgoStart && x.day <= weekAgoEnd)
+                .Select(x => x.score)
+                .ToList();
+            var deltaValue = score is int current && baselineDays.Count >= 3
+                ? current - (int)Math.Round(baselineDays.Average())
+                : (int?)null;
 
             return Results.Json(new
             {
@@ -290,9 +300,10 @@ public static class AnalyticsEndpoints
         return present.Length == 0 ? null : (int)Math.Round(present.Average());
     }
 
-    private static async Task<List<(string day, int score)>> ReadEfficiencyHistoryAsync(
+    private static async Task<List<(DateTime day, int score)>> ReadEfficiencyHistoryAsync(
         OpsisDbContext db, int days, bool thermalSensorValid)
     {
+        const int MinSamplesPerDay = 1800; // ~30 minutes at the normal one-second cadence
         var since = DateTime.UtcNow.Date.AddDays(-days + 1);
         var cpu = await db.CpuReadings.Where(x => x.Timestamp >= since)
             .GroupBy(x => x.Timestamp.Date).Select(g => new
@@ -308,17 +319,23 @@ public static class AnalyticsEndpoints
                 PageFileActive = g.Count(x => x.IsPageFileActive),
             }).ToListAsync();
 
-        var result = new List<(string day, int score)>();
+        var result = new List<(DateTime day, int score)>();
         for (var i = 0; i < days; i++)
         {
             var day = since.AddDays(i);
+            // The live 24-hour score already represents "now". Never let today's incomplete
+            // calendar day masquerade as a full historical point in the sparkline.
+            if (day == DateTime.UtcNow.Date) continue;
+
             var c = cpu.FirstOrDefault(x => x.Day == day);
             var r = ram.FirstOrDefault(x => x.Day == day);
+            if (c is not null && c.Count < MinSamplesPerDay) c = null;
+            if (r is not null && r.Count < MinSamplesPerDay) r = null;
             var score = Composite(
                 c is null ? null : ScoreCpu(c.Usage, c.Throttled / (double)c.Count),
                 r is null ? null : ScoreRam(r.Usage, r.PageFileActive / (double)r.Count),
                 thermalSensorValid && c?.Temperature is double temperature ? ScoreThermal(temperature) : null);
-            if (score is int value) result.Add((day.ToString("yyyy-MM-dd"), value));
+            if (score is int value) result.Add((day, value));
         }
         return result;
     }

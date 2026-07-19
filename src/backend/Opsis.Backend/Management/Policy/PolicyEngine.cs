@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Microsoft.AspNetCore.SignalR;
 using Opsis.Backend.Analysis;
 using Opsis.Backend.Models;
 using Opsis.Backend.Services;
+using Opsis.Backend.TransportServices;
 
 namespace Opsis.Backend.Management.Policy;
 
@@ -16,6 +18,7 @@ public class PolicyEngine : IPolicyEngine
     private readonly ArgusMetrics _metrics;
     private readonly ArgusActionHistory _actionHistory;
     private readonly MonitoringState _monitoring;   // user's live Priorities/Exclusions config
+    private readonly IHubContext<TelemetryHub> _hub;
 
     private const int HOLD = 3;     // ticks to hold a rung before escalating - lets it take effect
     private const int COOLDOWN = 3; // consecutive clean ticks before stepping one rung back down
@@ -68,9 +71,12 @@ public class PolicyEngine : IPolicyEngine
     // High-risk PIDs already reported while kill permission is off. Concurrent because ReleaseAll
     // can run from the SignalR thread while the scoring tick is evaluating policy.
     private readonly ConcurrentDictionary<int, byte> _killBlockedNotified = new();
+    private static readonly TimeSpan ForgiveWindow = TimeSpan.FromMinutes(3);
+    private readonly ConcurrentDictionary<int, DateTime> _forgiven = new();
+    private string _lastManagedSignature = "";
     private bool _focusWasOn;   // last tick's "priorities set" state - drives the one-shot feed item
 
-    public PolicyEngine(ILogger<PolicyEngine> logger, IProcessManager processManager, ProcessAnalyzer processAnalyzer, ProcessCache processCache, ArgusFeed feed, ArgusMetrics metrics, ArgusActionHistory actionHistory, MonitoringState monitoring)
+    public PolicyEngine(ILogger<PolicyEngine> logger, IProcessManager processManager, ProcessAnalyzer processAnalyzer, ProcessCache processCache, ArgusFeed feed, ArgusMetrics metrics, ArgusActionHistory actionHistory, MonitoringState monitoring, IHubContext<TelemetryHub> hub)
     {
         _logger = logger;
         _processManager = processManager;
@@ -80,6 +86,7 @@ public class PolicyEngine : IPolicyEngine
         _metrics = metrics;
         _actionHistory = actionHistory;
         _monitoring = monitoring;
+        _hub = hub;
     }
 
     public void Evaluate(List<ProcessDiagnosis> diagnosis)
@@ -117,6 +124,12 @@ public class PolicyEngine : IPolicyEngine
 
             // User exclusions: runtime NeverTouch - diagnose only, never act.
             if (excluded.Contains(d.Name))
+                continue;
+
+            // A manual Restore/Resume temporarily hands this PID back to the user. This applies
+            // to configured boosts, focus reductions and anomaly-ladder restrictions alike.
+            if (_forgiven.TryGetValue(d.Pid, out var forgivenAt) &&
+                DateTime.UtcNow - forgivenAt < ForgiveWindow)
                 continue;
 
             // User priorities: protected floor (never throttled/suspended/killed) AND boosted by
@@ -229,6 +242,10 @@ public class PolicyEngine : IPolicyEngine
             _killBlockedNotified.TryRemove(pid, out _);
             FlushCpuSavings(pid);
         }
+        var now = DateTime.UtcNow;
+        foreach (var (pid, forgivenAt) in _forgiven)
+            if (!live.Contains(pid) || now - forgivenAt >= ForgiveWindow)
+                _forgiven.TryRemove(pid, out _);
 
         // Release boosts that no longer apply: the app was un-ranked, exited, or dropped out of
         // this tick. Restores the priority it had before we raised it.
@@ -251,6 +268,73 @@ public class PolicyEngine : IPolicyEngine
             _logger.LogInformation("ArgusAI focus {State}: {Count} background process(es) affected",
                 focusOn ? "engaged" : "released", focusOn ? demotedNow.Count : 0);
         }
+
+        _ = BroadcastManagedIfChangedAsync();
+    }
+
+    public async Task<IReadOnlyList<ArgusManagedProcess>> SnapshotManagedAsync()
+    {
+        var names = _processCache.Get().ToDictionary(process => process.Pid, process => process.Name);
+        var managed = new Dictionary<int, ArgusManagedProcess>();
+
+        foreach (var pid in _boosted.Keys)
+            managed[pid] = new ArgusManagedProcess(pid, names.GetValueOrDefault(pid, "?"), "Boosted");
+        foreach (var pid in _demoted.Keys)
+            managed[pid] = new ArgusManagedProcess(pid, names.GetValueOrDefault(pid, "?"), "Reduced");
+        foreach (var (pid, state) in _state)
+            managed[pid] = new ArgusManagedProcess(
+                pid,
+                names.GetValueOrDefault(pid, "?"),
+                state.level == Level.Suspended ? "Suspended" : "Reduced");
+
+        var result = managed.Values
+            .OrderBy(item => item.Status)
+            .ThenBy(item => item.Name)
+            .ToList();
+        foreach (var killed in await _actionHistory.KilledTodayAsync())
+            result.Add(new ArgusManagedProcess(null, killed.ProcessName, "Killed", killed.Count));
+        return result;
+    }
+
+    public async Task ReleaseAndForgiveAsync(int pid)
+    {
+        _forgiven[pid] = DateTime.UtcNow;
+        var name = _processCache.Get().FirstOrDefault(process => process.Pid == pid)?.Name ?? $"PID {pid}";
+        var released = false;
+
+        if (_state.TryRemove(pid, out var state))
+        {
+            if (state.level == Level.Suspended)
+                _processManager.resumeProcessById(pid);
+            _processManager.restorePriorityProcessById(pid);
+            FlushCpuSavings(pid);
+            _suspensionWatches.TryRemove(pid, out _);
+            released = true;
+        }
+        if (_boosted.TryRemove(pid, out _))
+        {
+            _processManager.restorePriorityProcessById(pid);
+            released = true;
+        }
+        if (_demoted.TryRemove(pid, out _))
+        {
+            _processManager.restorePriorityProcessById(pid);
+            released = true;
+        }
+
+        if (released)
+            _feed.Push($"Released {name}", "restored at your request for 3 minutes", "recovery");
+        await BroadcastManagedIfChangedAsync();
+    }
+
+    private async Task BroadcastManagedIfChangedAsync()
+    {
+        var snapshot = await SnapshotManagedAsync();
+        var signature = string.Join("|", snapshot.Select(item =>
+            $"{item.Pid?.ToString() ?? "-"}:{item.Name}:{item.Status}:{item.Count}"));
+        if (signature == _lastManagedSignature) return;
+        _lastManagedSignature = signature;
+        await _hub.Clients.All.SendAsync("ArgusManagedProcesses", snapshot);
     }
 
     // The full ladder: rank 1 -> High, rank 2 -> AboveNormal, rank 3 -> Normal, and (while any
@@ -325,6 +409,7 @@ public class PolicyEngine : IPolicyEngine
             FlushCpuSavings(pid);
         _suspensionWatches.Clear();
         _killBlockedNotified.Clear();
+        _forgiven.Clear();
         _focusWasOn = false;
 
         if (held.Count > 0)
@@ -457,6 +542,7 @@ public class PolicyEngine : IPolicyEngine
         await _actionHistory.RecordAsync(processName, actionType, predicted);
         _suspensionWatches.TryRemove(pid, out _);
         FlushCpuSavings(pid);
+        await BroadcastManagedIfChangedAsync();
     }
 
     private async Task CompleteRecoveryAsync(Task<ActionOutcome> action, int pid, Level attempted, Level revertTo)

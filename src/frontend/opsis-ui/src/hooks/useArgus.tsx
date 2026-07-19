@@ -49,6 +49,38 @@ export type ArgusMetrics = {
 	spikesCaught: number;
 };
 
+export type ArgusManagedProcess = {
+	pid: number | null;
+	name: string;
+	status: "Boosted" | "Reduced" | "Suspended" | "Killed";
+	count: number;
+};
+
+export function useArgusManagedProcesses() {
+	const [processes, setProcesses] = useState<ArgusManagedProcess[]>([]);
+
+	useEffect(() => {
+		let stopped = false;
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		const load = () =>
+			fetch("http://localhost:5000/api/argus/managed-processes")
+				.then((response) => response.ok ? response.json() : Promise.reject())
+				.then((snapshot) => { if (!stopped) setProcesses(snapshot); })
+				.catch(() => { if (!stopped) retry = setTimeout(load, 3000); });
+		const onProcesses = (snapshot: ArgusManagedProcess[]) => setProcesses(snapshot);
+
+		load();
+		connection.on("ArgusManagedProcesses", onProcesses);
+		return () => {
+			stopped = true;
+			if (retry) clearTimeout(retry);
+			connection.off("ArgusManagedProcesses", onProcesses);
+		};
+	}, []);
+
+	return processes;
+}
+
 export type ModelMetrics = {
 	balancedAccuracy: number;
 	recall: number;

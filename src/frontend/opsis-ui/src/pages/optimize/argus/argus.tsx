@@ -9,6 +9,7 @@ import IsolationForest from "../../../components/argus/isolationForest/Isolation
 import ActivityFeed from "../../../components/general/activityFeed/ActivityFeed";
 import Recommendations from "../../../components/argus/recommendations/Recommendations";
 import MaturityMeter from "../../../components/analytics/maturityMeter/MaturityMeter";
+import ManagedProcesses from "../../../components/argus/managedProcesses/ManagedProcesses";
 
 // MB -> "820 MB" / "1.8 GB"
 function formatRam(mb: number): string {
@@ -63,12 +64,13 @@ export default function Argus() {
 						color="#f5a524"
 					/>
 				</div>
-				<div className="graph-row">
-					<IsolationForest />
-				</div>
+				<ManagedProcesses />
 				<div className="middle-row">
 					<ActivityFeed />
 					<Recommendations />
+				</div>
+				<div className="graph-row">
+					<IsolationForest />
 				</div>
 			</div>
 		</AppLayout>

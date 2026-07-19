@@ -89,7 +89,8 @@ export default function Settings() {
 	const adoptedInterval = useRef(false); // adopt the persisted interval once, on first load
 	const [riskAlerts, setRiskAlerts] = useState(true);
 	const [argusNotifs, setArgusNotifs] = useState(true); //TODO add set argus notifications
-	// Kill permission remains UI-only. Watchdog settings are synchronized with the backend below.
+	// Notification grouping is frontend-only for now. Kill/watchdog settings sync to the backend.
+	const [groupArgusNotifs, setGroupArgusNotifs] = useState(false);
 	const [allowKill, setAllowKill] = useState(false);
 	const [watchdogOn, setWatchdogOn] = useState(true);
 	const [watchdogMins, setWatchdogMins] = useState(10);
@@ -115,6 +116,7 @@ export default function Settings() {
 			if (s.retrainDays !== undefined) setRetrainDays(s.retrainDays);
 			if (s.riskAlerts !== undefined) setRiskAlerts(s.riskAlerts);
 			if (s.argusNotifs !== undefined) setArgusNotifs(s.argusNotifs);
+			if (s.groupArgusNotifs !== undefined) setGroupArgusNotifs(s.groupArgusNotifs);
 			if (s.allowKill !== undefined) setAllowKill(s.allowKill);
 			if (s.watchdogOn !== undefined)
 				loadedWatchdogOn = Boolean(s.watchdogOn);
@@ -281,6 +283,10 @@ export default function Settings() {
 	const setArgusN = (v: boolean) => {
 		setArgusNotifs(v);
 		persist({ argusNotifs: v });
+	};
+	const setGroupArgusN = (v: boolean) => {
+		setGroupArgusNotifs(v);
+		persist({ groupArgusNotifs: v });
 	};
 	const setKill = (v: boolean) => {
 		setAllowKill(v);
@@ -663,6 +669,21 @@ export default function Settings() {
 							</div>
 						}
 					/>
+
+					{argusNotifs && (
+						<SettingCard
+							className="settings-card-dependent"
+							icon={<Bell size={16} strokeWidth={1.8} />}
+							title={t("settings.groupArgusNotifications.title")}
+							description={t("settings.groupArgusNotifications.description")}
+							control={
+								<Toggle
+									on={groupArgusNotifs}
+									onChange={() => setGroupArgusN(!groupArgusNotifs)}
+								/>
+							}
+						/>
+					)}
 
 					<SettingCard
 						icon={<AlarmClock size={16} strokeWidth={1.8} />}

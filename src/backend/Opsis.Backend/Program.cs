@@ -107,6 +107,13 @@ app.Services.GetRequiredService<ArgusMetrics>().MapEndpoint(app);
 app.Services.GetRequiredService<ModelMetricsService>().MapEndpoint(app);
 app.Services.GetRequiredService<RetrainScheduler>().MapEndpoint(app);
 app.Services.GetRequiredService<AlphaReportService>().MapEndpoint(app);
+app.MapGet("/api/argus/managed-processes", async (IPolicyEngine engine) =>
+    Results.Ok(await engine.SnapshotManagedAsync()));
+app.MapPost("/api/argus/managed-processes/{pid:int}/release", async (int pid, IPolicyEngine engine) =>
+{
+    await engine.ReleaseAndForgiveAsync(pid);
+    return Results.Ok();
+});
 
 var dbStats = app.Services.GetRequiredService<DbStatsService>();
 dbStats.MapEndpoint(app);

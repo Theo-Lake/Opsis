@@ -50,6 +50,28 @@ public sealed class ArgusActionHistory
             policyDeniedCount: outcome == ActionOutcome.PolicyDenied ? 1 : 0);
     }
 
+    public async Task<IReadOnlyList<(string ProcessName, long Count)>> KilledTodayAsync()
+    {
+        try
+        {
+            await using var db = await _factory.CreateDbContextAsync();
+            var day = DateTime.UtcNow.ToString("yyyy-MM-dd");
+            var rows = await db.ArgusActionDaily
+                .AsNoTracking()
+                .Where(row => row.Day == day &&
+                              row.ActionType == ArgusActionTypes.Killed &&
+                              row.Count > 0)
+                .OrderBy(row => row.ProcessName)
+                .ToListAsync();
+            return rows.Select(row => (row.ProcessName, row.Count)).ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to read today's killed-process history");
+            return [];
+        }
+    }
+
     private async Task UpsertAsync(string processName, string actionType, long count,
         long predictedCount, double ramFreedMb, double cpuSecondsSaved,
         long deniedCount = 0, long userDeniedCount = 0, long expiredCount = 0,
