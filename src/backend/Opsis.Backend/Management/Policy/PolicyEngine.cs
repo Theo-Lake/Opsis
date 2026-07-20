@@ -23,6 +23,8 @@ public class PolicyEngine : IPolicyEngine
 
     private const int HOLD = 3;     // ticks to hold a rung before escalating - lets it take effect
     private const int COOLDOWN = 3; // consecutive clean ticks before stepping one rung back down
+    private static readonly TimeSpan NewAppGraceWindow = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan RecentUseWindow = TimeSpan.FromMinutes(10);
 
     // Hard floor: processes Argus must NEVER touch - suspending session-critical Windows
     // processes (or the ones Opsis itself depends on) freezes the desktop or crashes the
@@ -66,7 +68,9 @@ public class PolicyEngine : IPolicyEngine
     private readonly ConcurrentDictionary<int, IdleSuspension> _idleSuspended = new();
     private readonly ConcurrentDictionary<int, byte> _idleSuspendPending = new();
     private readonly ConcurrentDictionary<string, DateTime> _lastForegroundByApp = new();
+    private readonly ConcurrentDictionary<string, DateTime> _firstSeenByApp = new();
     private readonly ConcurrentDictionary<string, byte> _foregroundApps = new();
+    private readonly ConcurrentDictionary<int, byte> _suspendShieldNotified = new();
 
     // PIDs we've boosted for user-ranked apps -> the class we applied. Tracked so we can restore
     // the original priority when the app is un-ranked, exits, or Argus is turned off, and re-tier
@@ -112,7 +116,10 @@ public class PolicyEngine : IPolicyEngine
         var liveAppKeys = new HashSet<string>(
             snapshot.Select(p => NormalizeAppName(p.Name)).Where(name => name.Length > 0));
         foreach (var appKey in liveAppKeys)
+        {
             _lastForegroundByApp.TryAdd(appKey, now);
+            _firstSeenByApp.TryAdd(appKey, now);
+        }
 
         string? foregroundAppKey = null;
         var foregroundWindow = NativeMethods.GetForegroundWindow();
@@ -228,6 +235,7 @@ public class PolicyEngine : IPolicyEngine
 
             if (!d.Anomaly)
             {
+                _suspendShieldNotified.TryRemove(d.Pid, out _);
                 if (level == Level.None)
                 {
                     // Full ladder: while priorities are set, healthy non-priority apps step down
@@ -288,12 +296,21 @@ public class PolicyEngine : IPolicyEngine
                 // still contains the process instead of leaving it entirely untouched.
             }
 
-            // RAM leak: priority only throttles CPU scheduling - a leaking process allocates
-            // just as fast at Idle. Suspend is the only rung that stops it, so skip the ladder.
-            if (d.Driver == "ram" && d.Sustained && level < Level.Suspended)
+            // Policy ceiling only: detection and ladder counters keep advancing while a new or
+            // recently foreground app is protected. A future system-memory emergency override
+            // can bypass this shield here without changing scorer output or ladder state.
+            var suspendCeiling = SuspendShielded(appKey, now) ? Level.Idle : Level.Suspended;
+            if (d.Driver == "ram" && d.Sustained && suspendCeiling == Level.Idle &&
+                _suspendShieldNotified.TryAdd(d.Pid, 0))
+                _feed.Push($"Holding {d.Name} at low priority",
+                    "new/recently in use - not freezing yet", "action", d.Name);
+
+            // RAM leak: jump to the currently permitted ceiling. During the shield that means
+            // throttling to Idle; once it expires, a still-sustained leak suspends next tick.
+            if (d.Driver == "ram" && d.Sustained && level < suspendCeiling)
             {
                 var previous = level;
-                level = Level.Suspended; badTicks = 0;
+                level = suspendCeiling; badTicks = 0;
                 Apply(d, level, previous, ramMb, cpuById.GetValueOrDefault(d.Pid));
             }
             else if (level == Level.None)
@@ -301,7 +318,7 @@ public class PolicyEngine : IPolicyEngine
                 level = Level.BelowNormal; badTicks = 0;
                 Apply(d, level, Level.None, ramMb, cpuById.GetValueOrDefault(d.Pid));
             }
-            else if (badTicks >= HOLD && level < Level.Suspended)
+            else if (badTicks >= HOLD && level < suspendCeiling)
             {
                 level++; badTicks = 0;
                 Apply(d, level, level - 1, ramMb, cpuById.GetValueOrDefault(d.Pid));
@@ -316,6 +333,7 @@ public class PolicyEngine : IPolicyEngine
             _state.TryRemove(pid, out _);          // forget exited processes
             _suspensionWatches.TryRemove(pid, out _);
             _killBlockedNotified.TryRemove(pid, out _);
+            _suspendShieldNotified.TryRemove(pid, out _);
             FlushCpuSavings(pid);
         }
         foreach (var (pid, forgivenAt) in _forgiven)
@@ -324,6 +342,7 @@ public class PolicyEngine : IPolicyEngine
         foreach (var appKey in _lastForegroundByApp.Keys.Where(name => !liveAppKeys.Contains(name)).ToList())
         {
             _lastForegroundByApp.TryRemove(appKey, out _);
+            _firstSeenByApp.TryRemove(appKey, out _);
             _foregroundApps.TryRemove(appKey, out _);
         }
 
@@ -410,6 +429,7 @@ public class PolicyEngine : IPolicyEngine
             released = true;
         }
         _idleSuspendPending.TryRemove(pid, out _);
+        _suspendShieldNotified.TryRemove(pid, out _);
 
         if (released)
             _feed.Push($"Released {name}", "restored at your request for 3 minutes", "recovery", name);
@@ -499,6 +519,7 @@ public class PolicyEngine : IPolicyEngine
             if (_idleSuspended.TryRemove(pid, out _))
                 _processManager.resumeProcessById(pid);
         _idleSuspendPending.Clear();
+        _suspendShieldNotified.Clear();
         foreach (var pid in _cpuInterventions.Keys.ToList())
             FlushCpuSavings(pid);
         _suspensionWatches.Clear();
@@ -665,6 +686,23 @@ public class PolicyEngine : IPolicyEngine
 
     private static string NormalizeAppName(string? name) =>
         name?.Trim().ToLowerInvariant() ?? string.Empty;
+
+    // True means the ML-anomaly path may use reversible priority rungs but must not suspend.
+    // Static-risk kills are evaluated before this method is called and are never gated here.
+    private bool SuspendShielded(string appKey, DateTime now)
+    {
+        if (_firstSeenByApp.TryGetValue(appKey, out var firstSeen) &&
+            now - firstSeen < NewAppGraceWindow)
+            return true;
+
+        // The timestamp is seeded for every live app; foreground membership proves real use.
+        if (_foregroundApps.ContainsKey(appKey) &&
+            _lastForegroundByApp.TryGetValue(appKey, out var lastFg) &&
+            now - lastFg < RecentUseWindow)
+            return true;
+
+        return false;
+    }
 
     private async Task RecordIfConfirmedAsync(Task<ActionOutcome> action, int pid, string processName, string actionType, bool predicted)
     {

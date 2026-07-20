@@ -3,6 +3,21 @@
 This file contains only unfinished work. Completed analytics, risk, database maintenance,
 localization, caching, startup behavior, and existing UI wiring have been removed.
 
+## Status snapshot (2026-07-20)
+
+Verified against the code. Per-section status is annotated inline below; the short version:
+
+- **1. Policy recency protection** - NOT done, but the foreground **infrastructure** now exists
+  (added by the "suspend unused" feature): `GetForegroundWindow`/`GetWindowThreadProcessId`
+  P/Invokes and a per-app `_lastForegroundByApp` recency map in `PolicyEngine`. Only the
+  protection **clamp** and action rules are left, so this is now a smaller job than written.
+- **2. Historical app catalog** - MOSTLY DONE (`/api/process/catalog` + `useProcessCatalog`
+  wired into the pickers). Spec gaps remain (see the section).
+- **3a. Analytics comparison range** - NOT done.
+- **3b. I/O + responsiveness** - NOT done; disk collector files exist but are unregistered.
+- **3c. Risk-event history** - NOT started.
+- **Policy Phase 2 / Phase 3** - NOT started.
+
 ## 0. Conventions to keep using
 
 - Follow the existing folder structure and naming conventions.
@@ -17,6 +32,13 @@ localization, caching, startup behavior, and existing UI wiring have been remove
 ---
 
 ## 1. Policy-engine app awareness + recent-use protection - NEXT
+
+> **Status:** Phase 1 steps 1-4 (the plumbing) are DONE - the `GetForegroundWindow` /
+> `GetWindowThreadProcessId` P/Invokes and the per-app `_lastForegroundByApp` recency map exist in
+> `PolicyEngine`, added by the "suspend unused processes" feature. What remains is the **protection
+> clamp** (steps 5-6) and the Phase 1 action rules: today the recency map is used only to *suspend
+> unused* apps, and nothing yet stops the anomaly ladder from suspending an app the user is actively
+> using. Phase 2 and Phase 3 are NOT started.
 
 ### Why this is needed
 
@@ -148,6 +170,13 @@ before app-wide actions are enabled.
 
 ## 2. Historical app catalog for priorities, modes, and exclusions
 
+> **Status:** MOSTLY DONE. `/api/process/catalog` (`ProcessEndpoints.cs`) plus the
+> `useProcessCatalog` hook are wired into the mode/priority/exclusion pickers, so the acceptance
+> check (add a previously observed, now-closed app) is met. Remaining spec gaps: the endpoint
+> returns only `{ name }` - no normalized key, last-seen time, or is-running flag - and it queries
+> `ProcessReadings` only, **not** `ProcessDailySummaries`, so an app aged out of raw readings drops
+> off the picker. Also unbounded and no system-only exclusion.
+
 Saved modes and exclusions are name-based, so they can represent an app that is not currently
 running. The picker still needs a catalog that exposes those past apps.
 
@@ -168,11 +197,19 @@ restart, and takes effect the next time the app runs.
 
 ### 3a. Align comparison ranges
 
+> **Status:** NOT done. `/api/analytics/comparison` and the distribution endpoint still aggregate
+> **all-time** with no range filter, while `/api/analytics/series` honors the 1d/1w/4w range - so the
+> tiles and distribution describe a different window than the chart, exactly as below.
+
 The comparison tiles and distribution series must describe the same time range. Choose one contract
 (recommended: the selected recent range) and make `/api/analytics/comparison` return all values from
 that range. Labels must say what the endpoint actually measures.
 
 ### 3b. Add real I/O and responsiveness inputs
+
+> **Status:** NOT done. `DiskCollector` / `DiskAnalyzer` / `IDiskCollector` files exist but are
+> **not registered in `Program.cs`**, so nothing collects disk. The efficiency endpoint still
+> hard-codes `I/O = null` and `Responsiveness = null`.
 
 The efficiency endpoint can honestly calculate CPU, RAM, and thermal scores. I/O and responsiveness
 remain unavailable until collectors exist.
@@ -193,9 +230,9 @@ incident is not counted repeatedly.
 
 ## 4. Suggested implementation order
 
-1. Policy Phase 1 foreground/app recency clamp.
-2. Historical app catalog for priorities/modes/exclusions.
-3. Analytics comparison range correction.
-4. Policy Phase 2 coordinated app decisions.
-5. Disk/network/responsiveness collectors and workload-aware policy.
-6. Exact risk-event history.
+1. Policy Phase 1 foreground/app recency clamp.  *(infra in place; clamp + action rules remain)*
+2. Historical app catalog for priorities/modes/exclusions.  *(mostly done; spec gaps remain)*
+3. Analytics comparison range correction.  *(not started)*
+4. Policy Phase 2 coordinated app decisions.  *(not started)*
+5. Disk/network/responsiveness collectors and workload-aware policy.  *(disk collector files exist, unregistered)*
+6. Exact risk-event history.  *(not started)*
