@@ -96,6 +96,7 @@ export default function Settings() {
 	const [watchdogMins, setWatchdogMins] = useState(10);
 	const [inactiveSuspendMins, setInactiveSuspendMins] = useState(10);
 	const watchdogRevision = useRef(0);
+	const inactiveSuspendRevision = useRef(0);
 	const killRevision = useRef(0);
 	const [minimiseToTray, setMinimiseToTray] = useState(false);
 	const [alphaExportState, setAlphaExportState] = useState<
@@ -107,6 +108,7 @@ export default function Settings() {
 	useEffect(() => {
 		let loadedWatchdogOn = true;
 		let loadedWatchdogMins = 10;
+		let loadedInactiveSuspendMins = 10;
 		try {
 			const raw = localStorage.getItem(SETTINGS_KEY);
 			const s = raw ? JSON.parse(raw) : {};
@@ -126,15 +128,18 @@ export default function Settings() {
 					Math.max(1, Math.round(s.watchdogMins) || 1),
 				);
 			if (s.inactiveSuspendMins !== undefined)
-				setInactiveSuspendMins(
-					Math.min(120, Math.max(1, Math.round(s.inactiveSuspendMins) || 1)),
-				);
+				loadedInactiveSuspendMins =
+					s.inactiveSuspendMins < 1
+						? 0
+						: Math.min(120, Math.round(s.inactiveSuspendMins));
+			setInactiveSuspendMins(loadedInactiveSuspendMins);
 			setWatchdogOn(loadedWatchdogOn);
 			setWatchdogMins(loadedWatchdogMins);
 			if (s.minimiseToTray !== undefined)
 				setMinimiseToTray(s.minimiseToTray);
 		} catch {}
 		pushWatchdog(loadedWatchdogOn, loadedWatchdogMins);
+		pushInactiveSuspend(loadedInactiveSuspendMins);
 	}, []);
 
 	const pushWatchdog = (enabled: boolean, minutes: number) => {
@@ -144,6 +149,16 @@ export default function Settings() {
 				// If the user changed a control while SignalR was connecting, send only the newest pair.
 				if (revision !== watchdogRevision.current) return;
 				return connection.invoke("SetWatchdog", enabled, minutes);
+			})
+			.catch(console.error);
+	};
+
+	const pushInactiveSuspend = (minutes: number) => {
+		const revision = ++inactiveSuspendRevision.current;
+		void waitForTelemetryConnection()
+			.then(() => {
+				if (revision !== inactiveSuspendRevision.current) return;
+				return connection.invoke("SetInactiveSuspend", minutes);
 			})
 			.catch(console.error);
 	};
@@ -305,9 +320,12 @@ export default function Settings() {
 		pushWatchdog(watchdogOn, mins);
 	};
 	const setInactiveSuspend = (value: number) => {
-		const minutes = Math.min(120, Math.max(1, Math.round(value) || 1));
+		const minutes = !Number.isFinite(value) || value < 1
+			? 0
+			: Math.min(120, Math.round(value));
 		setInactiveSuspendMins(minutes);
 		persist({ inactiveSuspendMins: minutes });
+		pushInactiveSuspend(minutes);
 	};
 
 	// The automatic unused-process rule only applies when the user has not expressed a workload
@@ -467,24 +485,32 @@ export default function Settings() {
 									<button
 										className="settings-stepper-btn"
 										onClick={() => setInactiveSuspend(inactiveSuspendMins - 1)}
-										disabled={inactiveSuspendLocked || inactiveSuspendMins <= 1}
+										disabled={inactiveSuspendLocked || inactiveSuspendMins <= 0}
 									>
 										−
 									</button>
-									<input
-										className="settings-stepper-value"
-										type="number"
-										min={1}
-										max={120}
-										value={inactiveSuspendMins}
-										disabled={inactiveSuspendLocked}
-										onChange={(event) =>
-											setInactiveSuspend(Number(event.target.value))
-										}
-									/>
-									<span className="settings-stepper-unit">
-										{t("settings.inactiveSuspend.minutes")}
-									</span>
+									{inactiveSuspendMins === 0 ? (
+										<span className="settings-stepper-value settings-stepper-off">
+											{t("settings.inactiveSuspend.off")}
+										</span>
+									) : (
+										<>
+											<input
+												className="settings-stepper-value"
+												type="number"
+												min={0}
+												max={120}
+												value={inactiveSuspendMins}
+												disabled={inactiveSuspendLocked}
+												onChange={(event) =>
+													setInactiveSuspend(Number(event.target.value))
+												}
+											/>
+											<span className="settings-stepper-unit">
+												{t("settings.inactiveSuspend.minutes")}
+											</span>
+										</>
+									)}
 									<button
 										className="settings-stepper-btn"
 										onClick={() => setInactiveSuspend(inactiveSuspendMins + 1)}

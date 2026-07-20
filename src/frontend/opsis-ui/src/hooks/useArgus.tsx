@@ -4,7 +4,7 @@ import { connection } from "./useTelemetry";
 export type ArgusEvent = {
 	title: string;
 	detail: string;
-	kind: "action" | "recovery" | "flag" | "denied" | "watchdog";
+	kind: "info" | "action" | "recovery" | "flag" | "denied" | "watchdog";
 	at: string;
 	processName?: string;
 	durationMinutes?: number;

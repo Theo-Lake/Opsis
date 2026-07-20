@@ -604,6 +604,11 @@
 	margin: 0;
 }
 
+.settings-stepper-off {
+	width: 48px;
+	color: rgba(255, 255, 255, 0.5);
+}
+
 .settings-stepper-unit {
 	font-family: 'Poppins', sans-serif;
 	font-size: 11px;

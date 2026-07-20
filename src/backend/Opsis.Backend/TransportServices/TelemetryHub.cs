@@ -88,6 +88,12 @@ public class TelemetryHub : Hub
         return Task.CompletedTask;
     }
 
+    public Task SetInactiveSuspend(int minutes)
+    {
+        _state.SetInactiveSuspend(minutes);
+        return Task.CompletedTask;
+    }
+
     public async Task SetDbStorageEnabled(bool enabled)
     {
         _state.StorageEnabled = enabled;

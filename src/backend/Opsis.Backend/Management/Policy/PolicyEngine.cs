@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Microsoft.AspNetCore.SignalR;
 using Opsis.Backend.Analysis;
 using Opsis.Backend.Models;
+using Opsis.Backend.Native;
 using Opsis.Backend.Services;
 using Opsis.Backend.TransportServices;
 
@@ -60,6 +61,13 @@ public class PolicyEngine : IPolicyEngine
     private readonly ConcurrentDictionary<int, SuspensionWatch> _suspensionWatches = new();
     private static readonly TimeSpan SuspensionConfirmationTimeout = TimeSpan.FromSeconds(15);
 
+    // Idle suspension is deliberately independent from the anomaly ladder and its accounting.
+    private sealed record IdleSuspension(string AppKey, string ProcessName, string ProcessPath);
+    private readonly ConcurrentDictionary<int, IdleSuspension> _idleSuspended = new();
+    private readonly ConcurrentDictionary<int, byte> _idleSuspendPending = new();
+    private readonly ConcurrentDictionary<string, DateTime> _lastForegroundByApp = new();
+    private readonly ConcurrentDictionary<string, byte> _foregroundApps = new();
+
     // PIDs we've boosted for user-ranked apps -> the class we applied. Tracked so we can restore
     // the original priority when the app is un-ranked, exits, or Argus is turned off, and re-tier
     // it when the user reorders the ranks.
@@ -99,6 +107,30 @@ public class PolicyEngine : IPolicyEngine
         // process) and current RAM footprint (for the RAM-reclaimed metric on suspend).
         var snapshot = _processCache.Get();
         ReconcileSuspensionWatches(snapshot);
+        var now = DateTime.UtcNow;
+        var snapshotByPid = snapshot.ToDictionary(p => p.Pid);
+        var liveAppKeys = new HashSet<string>(
+            snapshot.Select(p => NormalizeAppName(p.Name)).Where(name => name.Length > 0));
+        foreach (var appKey in liveAppKeys)
+            _lastForegroundByApp.TryAdd(appKey, now);
+
+        string? foregroundAppKey = null;
+        var foregroundWindow = NativeMethods.GetForegroundWindow();
+        if (foregroundWindow != IntPtr.Zero)
+        {
+            NativeMethods.GetWindowThreadProcessId(foregroundWindow, out var foregroundPid);
+            if (foregroundPid <= int.MaxValue &&
+                snapshotByPid.TryGetValue((int)foregroundPid, out var foregroundProcess))
+            {
+                foregroundAppKey = NormalizeAppName(foregroundProcess.Name);
+                if (foregroundAppKey.Length > 0)
+                {
+                    _foregroundApps[foregroundAppKey] = 0;
+                    _lastForegroundByApp[foregroundAppKey] = now;
+                }
+            }
+        }
+
         var riskById = snapshot.Select(_processAnalyzer.Analyze).ToDictionary(r => r.Pid);
         var ramById  = snapshot.ToDictionary(p => p.Pid, p => (double)p.RamUsage);
         var cpuById  = snapshot.ToDictionary(p => p.Pid, p => (double)p.CpuUsage);
@@ -107,10 +139,25 @@ public class PolicyEngine : IPolicyEngine
         // Snapshot the user's config once per tick (volatile ref reads are cheap + consistent).
         var excluded    = _monitoring.Exclusions;
         var prioritized = _monitoring.Priorities;   // ordered: index 0 = rank 1
+        var idleRuleEnabled = _monitoring.InactiveSuspendMinutes > 0 && prioritized.Count == 0;
 
         // name -> rank (0 = top medal), built once so the per-process lookup is O(1).
         var rankByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < prioritized.Count; i++) rankByName[prioritized[i]] = i;
+
+        // A focus return, a newly active priority/mode, or process exit releases idle-only holds.
+        foreach (var (pid, idle) in _idleSuspended)
+        {
+            if (idleRuleEnabled &&
+                snapshotByPid.ContainsKey(pid) &&
+                idle.AppKey != foregroundAppKey &&
+                !excluded.Contains(idle.ProcessName) &&
+                !rankByName.ContainsKey(idle.ProcessName))
+                continue;
+            if (!_idleSuspended.TryRemove(pid, out _)) continue;
+            _processManager.resumeProcessById(pid);
+            _suspensionWatches.TryRemove(pid, out _);
+        }
 
         var focusOn    = prioritized.Count > 0;   // full ladder engaged: others make room for the ranked apps
         var live       = new HashSet<int>();
@@ -120,6 +167,14 @@ public class PolicyEngine : IPolicyEngine
         foreach (var d in diagnosis)
         {
             live.Add(d.Pid);
+
+            // An anomaly is exclusively owned by the existing ladder. Hand off any convenience
+            // idle hold before the untouched anomaly policy evaluates this process.
+            if (d.Anomaly && _idleSuspended.TryRemove(d.Pid, out _))
+            {
+                _processManager.resumeProcessById(d.Pid);
+                _suspensionWatches.TryRemove(d.Pid, out _);
+            }
 
             if (d.Pid == SelfPid ||
                 NeverTouch.Contains(d.Name) ||
@@ -152,6 +207,23 @@ public class PolicyEngine : IPolicyEngine
                 continue;
             }
 
+            var appKey = NormalizeAppName(d.Name);
+            if (idleRuleEnabled &&
+                !d.Anomaly &&
+                !_state.ContainsKey(d.Pid) &&
+                !_idleSuspended.ContainsKey(d.Pid) &&
+                _foregroundApps.ContainsKey(appKey) &&
+                _lastForegroundByApp.TryGetValue(appKey, out var lastForeground) &&
+                now - lastForeground >= TimeSpan.FromMinutes(_monitoring.InactiveSuspendMinutes) &&
+                _idleSuspendPending.TryAdd(d.Pid, 0))
+            {
+                var reason = $"{d.Name}: unused for {_monitoring.InactiveSuspendMinutes} minutes - suspending";
+                var action = _processManager.AIautomation(
+                    "suspendProcess", d.Pid, ProcessPriorityClass.Normal, reason);
+                _ = CompleteIdleSuspendAsync(action, d.Pid, d.Name, appKey);
+                continue;
+            }
+
             var (level, badTicks, cleanTicks) = _state.GetValueOrDefault(d.Pid, (Level.None, 0, 0));
 
             if (!d.Anomaly)
@@ -174,7 +246,7 @@ public class PolicyEngine : IPolicyEngine
                 if (++cleanTicks >= COOLDOWN)
                 {
                     level--; cleanTicks = 0;
-                    StepDown(d.Pid, level);
+                    StepDown(d.Pid, d.Name, level);
                 }
 
                 if (level == Level.None) _state.TryRemove(d.Pid, out _);
@@ -246,10 +318,14 @@ public class PolicyEngine : IPolicyEngine
             _killBlockedNotified.TryRemove(pid, out _);
             FlushCpuSavings(pid);
         }
-        var now = DateTime.UtcNow;
         foreach (var (pid, forgivenAt) in _forgiven)
             if (!live.Contains(pid) || now - forgivenAt >= ForgiveWindow)
                 _forgiven.TryRemove(pid, out _);
+        foreach (var appKey in _lastForegroundByApp.Keys.Where(name => !liveAppKeys.Contains(name)).ToList())
+        {
+            _lastForegroundByApp.TryRemove(appKey, out _);
+            _foregroundApps.TryRemove(appKey, out _);
+        }
 
         // Release boosts that no longer apply: the app was un-ranked, exited, or dropped out of
         // this tick. Restores the priority it had before we raised it.
@@ -290,6 +366,8 @@ public class PolicyEngine : IPolicyEngine
                 pid,
                 names.GetValueOrDefault(pid, "?"),
                 state.level == Level.Suspended ? "Suspended" : "Reduced");
+        foreach (var (pid, idle) in _idleSuspended)
+            managed[pid] = new ArgusManagedProcess(pid, idle.ProcessName, "Suspended");
 
         var result = managed.Values
             .OrderBy(item => item.Status)
@@ -325,9 +403,16 @@ public class PolicyEngine : IPolicyEngine
             _processManager.restorePriorityProcessById(pid);
             released = true;
         }
+        if (_idleSuspended.TryRemove(pid, out _))
+        {
+            _processManager.resumeProcessById(pid);
+            _suspensionWatches.TryRemove(pid, out _);
+            released = true;
+        }
+        _idleSuspendPending.TryRemove(pid, out _);
 
         if (released)
-            _feed.Push($"Released {name}", "restored at your request for 3 minutes", "recovery");
+            _feed.Push($"Released {name}", "restored at your request for 3 minutes", "recovery", name);
         await BroadcastManagedIfChangedAsync();
     }
 
@@ -409,6 +494,11 @@ public class PolicyEngine : IPolicyEngine
             Unboost(pid);
         foreach (var pid in _demoted.Keys.ToList())
             Undemote(pid);
+        var idleHeld = _idleSuspended.Keys.ToList();
+        foreach (var pid in idleHeld)
+            if (_idleSuspended.TryRemove(pid, out _))
+                _processManager.resumeProcessById(pid);
+        _idleSuspendPending.Clear();
         foreach (var pid in _cpuInterventions.Keys.ToList())
             FlushCpuSavings(pid);
         _suspensionWatches.Clear();
@@ -416,8 +506,9 @@ public class PolicyEngine : IPolicyEngine
         _forgiven.Clear();
         _focusWasOn = false;
 
-        if (held.Count > 0)
-            _feed.Push("Argus turned off", $"released {held.Count} restricted process(es)", "recovery");
+        if (held.Count + idleHeld.Count > 0)
+            _feed.Push("Argus turned off",
+                $"released {held.Count + idleHeld.Count} restricted process(es)", "recovery");
     }
 
     // Human-readable "why" built from the ML diagnosis - shown in the popup and activity feed,
@@ -469,13 +560,13 @@ public class PolicyEngine : IPolicyEngine
             Level.Idle        => $"Throttled {d.Name} to idle",
             _                 => $"Suspended {d.Name}",
         };
-        _feed.Push(title, What(d), "action");
+        _feed.Push(title, What(d), "action", d.Name);
 
         _logger.LogInformation("ArgusAI escalated {Pid} to {Level}: {Reason}", d.Pid, level, reason);
     }
 
     // Recovery has no diagnosis to quote (the process is clean again), so the text is static.
-    private void StepDown(int pid, Level to)
+    private void StepDown(int pid, string processName, Level to)
     {
         Task<ActionOutcome> action;
         if (to == Level.Idle)   // was Suspended: wake it, but keep it on the lowest priority
@@ -495,7 +586,8 @@ public class PolicyEngine : IPolicyEngine
         _ = CompleteRecoveryAsync(action, pid, to, to + 1);  // denied recovery -> still at the higher rung
 
         _feed.Push(to == Level.None ? $"Process {pid} fully recovered" : $"Easing restrictions on process {pid}",
-            to == Level.None ? "original priority restored" : $"stable again - stepped down to {to}", "recovery");
+            to == Level.None ? "original priority restored" : $"stable again - stepped down to {to}",
+            "recovery", processName);
 
         _logger.LogInformation("ArgusAI stepped {Pid} down to {Level}", pid, to);
     }
@@ -533,6 +625,46 @@ public class PolicyEngine : IPolicyEngine
             _logger.LogInformation("ArgusAI {Pid}: action denied - level rolled back to {Level}", pid, revertTo);
         }
     }
+
+    // This completion path intentionally has no metrics or action-history writes: idle suspension
+    // is a convenience rule, not a predicted/reactive anomaly intervention.
+    private async Task CompleteIdleSuspendAsync(
+        Task<ActionOutcome> action, int pid, string processName, string appKey)
+    {
+        try
+        {
+            if (await action != ActionOutcome.Executed) return;
+
+            var process = _processCache.Get().FirstOrDefault(p =>
+                p.Pid == pid &&
+                string.Equals(p.Name, processName, StringComparison.OrdinalIgnoreCase));
+            var stillIdle = _monitoring.ArgusEnabled &&
+                _monitoring.InactiveSuspendMinutes > 0 &&
+                _monitoring.Priorities.Count == 0 &&
+                _lastForegroundByApp.TryGetValue(appKey, out var lastForeground) &&
+                DateTime.UtcNow - lastForeground >=
+                    TimeSpan.FromMinutes(_monitoring.InactiveSuspendMinutes);
+            if (process is null || !stillIdle || _forgiven.ContainsKey(pid))
+            {
+                _processManager.resumeProcessById(pid);
+                return;
+            }
+
+            _idleSuspended[pid] = new IdleSuspension(appKey, processName, process.Path);
+            _suspensionWatches[pid] = new SuspensionWatch(
+                processName, process.Path, DateTime.UtcNow, null, false);
+            _feed.Push($"Suspended {processName}",
+                $"unused for {_monitoring.InactiveSuspendMinutes} minutes", "action", processName);
+            await BroadcastManagedIfChangedAsync();
+        }
+        finally
+        {
+            _idleSuspendPending.TryRemove(pid, out _);
+        }
+    }
+
+    private static string NormalizeAppName(string? name) =>
+        name?.Trim().ToLowerInvariant() ?? string.Empty;
 
     private async Task RecordIfConfirmedAsync(Task<ActionOutcome> action, int pid, string processName, string actionType, bool predicted)
     {

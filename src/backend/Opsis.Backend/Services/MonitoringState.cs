@@ -47,6 +47,16 @@ public class MonitoringState
         _watchdogMinutes = Math.Clamp(minutes, 1, 60);
     }
 
+    // Suspend user-facing apps after they have remained out of the foreground for this long.
+    // Zero disables the rule. PolicyEngine re-checks priorities before acting.
+    private volatile int _inactiveSuspendMinutes;
+    public int InactiveSuspendMinutes => _inactiveSuspendMinutes;
+
+    public void SetInactiveSuspend(int minutes)
+    {
+        _inactiveSuspendMinutes = Math.Clamp(minutes, 0, 120);
+    }
+
     // User's Priorities-page config, pushed live from the frontend (Hub.SetPriorities/SetExclusions).
     // Matched by process NAME, not PID: a PID churns and one app (Chrome, Discord) spans many the
     // user thinks of as a single app. Replaced wholesale on each edit; volatile so the Argus tick

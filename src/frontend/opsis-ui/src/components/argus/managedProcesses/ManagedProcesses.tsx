@@ -102,7 +102,10 @@ export default function ManagedProcesses() {
 	const statusKey = (status: Status) => `argusManaged.${status.toLowerCase()}`;
 
 	return (
-		<section className={`managed${empty ? " managed-clear" : ""}`}>
+		<section
+			className={`managed${empty ? " managed-clear" : ""}`}
+			data-tutorial="argus-managed-processes"
+		>
 			<div className="managed-head">
 				<span className="managed-kicker">{t("argusManaged.title")}</span>
 				<div className="managed-tools">

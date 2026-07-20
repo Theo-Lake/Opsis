@@ -29,7 +29,7 @@ const LEAVE_MS = 260;     // exit animation length - card slides out + the stack
 
 type Toast =
 	| { kind: "confirm"; id: string; reason: string; decision: string }
-	| { kind: "info"; id: string; title: string; detail: string }
+	| { kind: "info"; id: string; title: string; detail: string; count?: number; groupKey?: string }
 	| { kind: "risk"; id: string; title: string; detail: string }
 	| { kind: "watchdog"; id: string; title: string; detail: string };
 
@@ -55,24 +55,46 @@ function settingOn(key: string): boolean {
 	}
 }
 
+function groupArgusNotifications(): boolean {
+	try {
+		return JSON.parse(localStorage.getItem("opsis-settings") ?? "{}")
+			.groupArgusNotifs === true;
+	} catch {
+		return false;
+	}
+}
+
 export default function ArgusToastHost() {
 	const [queue, setQueue] = useState<Toast[]>([]);
 	// Cards mid-exit: still rendered (collapsing) but already fated for removal.
 	const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
+	const leavingRef = useRef<ReadonlySet<string>>(new Set());
+	const dismissTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 	const monitorRef = useRef<{ w: number; h: number } | null>(null);
 
 	// Fluid exit: mark the card as leaving so CSS collapses it (slide out + the gap closes),
 	// then actually drop it from the queue once the animation has played.
 	const startLeave = (id: string) => {
+		const dismissTimer = dismissTimers.current.get(id);
+		if (dismissTimer) clearTimeout(dismissTimer);
+		dismissTimers.current.delete(id);
+		leavingRef.current = new Set(leavingRef.current).add(id);
 		setLeaving((prev) => new Set(prev).add(id));
 		setTimeout(() => {
 			setQueue((q) => q.filter((t) => t.id !== id));
 			setLeaving((prev) => {
 				const next = new Set(prev);
 				next.delete(id);
+				leavingRef.current = next;
 				return next;
 			});
 		}, LEAVE_MS);
+	};
+
+	const scheduleDismiss = (id: string, delay: number) => {
+		const previous = dismissTimers.current.get(id);
+		if (previous) clearTimeout(previous);
+		dismissTimers.current.set(id, setTimeout(() => startLeave(id), delay));
 	};
 
 	// Append a toast, then cap the queue by dropping the OLDEST info toasts (confirmations,
@@ -108,7 +130,7 @@ export default function ArgusToastHost() {
 				if (!settingOn("riskAlerts")) return;
 				const id = `risk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 				push({ kind: "risk", id, title: e.title, detail: e.detail });
-				setTimeout(() => startLeave(id), RISK_MS);
+				scheduleDismiss(id, RISK_MS);
 				return;
 			}
 
@@ -127,23 +149,65 @@ export default function ArgusToastHost() {
 						count: e.durationMinutes ?? 0,
 					}),
 				});
-				setTimeout(() => startLeave(id), WATCHDOG_MS);
+				scheduleDismiss(id, WATCHDOG_MS);
 				return;
 			}
 
 			// Info toast: only when SafeMode is OFF (the action already ran with no confirmation)
 			// and notifications are on.
 			if (!settingOn("argusNotifs") || settingOn("safeMode")) return;
-			if (e.kind !== "action" && e.kind !== "recovery") return;
+			if (e.kind !== "info" && e.kind !== "action" && e.kind !== "recovery") return;
+			const processName = e.processName?.trim();
+			if (groupArgusNotifications() && processName) {
+				const appKey = processName.toLowerCase();
+				setQueue((q) => {
+					const existing = q.find(
+						(item) =>
+							item.kind === "info" &&
+							item.groupKey === appKey &&
+							!leavingRef.current.has(item.id),
+					);
+					const id = existing?.id ??
+						`info-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+					scheduleDismiss(id, INFO_MS);
+					const count = existing?.kind === "info" ? (existing.count ?? 1) + 1 : 1;
+					const grouped: Toast = {
+						kind: "info",
+						id,
+						title: `${processName} — ${count} ${count === 1 ? "action" : "actions"}`,
+						detail: e.detail,
+						count,
+						groupKey: appKey,
+					};
+					if (!existing) {
+						let next = [...q, grouped];
+						let over = next.length - MAX_QUEUE;
+						if (over > 0) {
+							next = next.filter((item) => {
+								if (over > 0 && item.kind === "info") {
+									over--;
+									return false;
+								}
+								return true;
+							});
+						}
+						return next;
+					}
+					return q.map((item) => item.id === id ? grouped : item);
+				});
+				return;
+			}
 			const id = `info-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 			push({ kind: "info", id, title: e.title, detail: e.detail });
-			setTimeout(() => startLeave(id), INFO_MS);
+			scheduleDismiss(id, INFO_MS);
 		};
 
 		connection.on("ConfirmAction", onConfirm);
 		connection.on("ActionExpired", onExpired);
 		connection.on("ArgusActivity", onActivity);
 		return () => {
+			for (const timer of dismissTimers.current.values()) clearTimeout(timer);
+			dismissTimers.current.clear();
 			connection.off("ConfirmAction", onConfirm);
 			connection.off("ActionExpired", onExpired);
 			connection.off("ArgusActivity", onActivity);
