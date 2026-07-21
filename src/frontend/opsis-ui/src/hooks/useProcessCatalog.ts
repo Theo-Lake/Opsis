@@ -60,13 +60,32 @@ export function useProcessCatalog(activeProcesses: ProcessOption[]) {
 	const processes = useMemo(() => {
 		const byName = new Map<string, ProcessOption>();
 		for (const name of historicalNames)
-			byName.set(name.toLowerCase(), { pid: 0, name, active: false });
+			byName.set(`process:${name.toLowerCase()}`, { pid: 0, name, kind: "process", active: false });
 		for (const process of activeProcesses)
-			byName.set(process.name.toLowerCase(), {
+			byName.set(`process:${process.name.toLowerCase()}`, {
 				pid: process.pid,
 				name: process.name,
+				kind: "process",
 				active: true,
+				appName: process.appName,
+				appRootPid: process.appRootPid,
 			});
+
+		const apps = new Map<string, ProcessOption>();
+		for (const process of activeProcesses) {
+			if (!process.appName) continue;
+			const key = process.appName.toLowerCase();
+			const existing = apps.get(key);
+			if (existing) existing.processCount = (existing.processCount ?? 1) + 1;
+			else apps.set(key, {
+				pid: process.appRootPid ?? process.pid,
+				name: process.appName,
+				kind: "app",
+				active: true,
+				processCount: 1,
+			});
+		}
+		for (const [key, app] of apps) byName.set(`app:${key}`, app);
 		return [...byName.values()];
 	}, [activeProcesses, historicalNames]);
 

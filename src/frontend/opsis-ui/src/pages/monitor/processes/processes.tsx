@@ -94,6 +94,7 @@ export default function Processes() {
 		const pass = raw.filter(p => {
 			if (q && !(
 				p.name?.toLowerCase().includes(q) ||
+				p.appName?.toLowerCase().includes(q) ||
 				String(p.pid).includes(q) ||
 				p.path?.toLowerCase().includes(q)
 			)) return false;
@@ -132,35 +133,39 @@ export default function Processes() {
 			isSuspended:  p.isSuspended,
 			parentName:   p.parentName,
 			parentPid:    p.parentPid,
+			appName:      p.appName,
+			appRootPid:   p.appRootPid,
 			gpuUsage:     p.gpuUsage,
 		}));
 	}, [raw, query, filters, sortBy, sortDir]);
 
-	// 2. optionally re-order into parent-child tree with depth
+	// 2. optionally group the visible rows by their collector-assigned app identity.
 	const displayed = useMemo((): ProcessEntry[] => {
 		if (!grouped) return filtered;
 
-		const pidSet      = new Set(filtered.map(p => p.pid));
-		const childrenMap = new Map<number, ProcessEntry[]>();
-		const roots: ProcessEntry[] = [];
-
+		const groups = new Map<string, ProcessEntry[]>();
 		for (const p of filtered) {
-			const parentInSet = p.parentPid != null && p.parentPid !== -1 && pidSet.has(p.parentPid);
-			if (parentInSet) {
-				const kids = childrenMap.get(p.parentPid!) ?? [];
-				kids.push(p);
-				childrenMap.set(p.parentPid!, kids);
-			} else {
-				roots.push(p);
-			}
+			const key = p.appRootPid && p.appRootPid > 0 ? `pid:${p.appRootPid}` : `process:${p.pid}`;
+			const members = groups.get(key) ?? [];
+			members.push(p);
+			groups.set(key, members);
 		}
 
 		const result: ProcessEntry[] = [];
-		function walk(entry: ProcessEntry, depth: number) {
-			result.push({ ...entry, depth });
-			for (const child of childrenMap.get(entry.pid) ?? []) walk(child, depth + 1);
+		for (const members of groups.values()) {
+			const rootIndex = members.findIndex(member => member.pid === member.appRootPid);
+			const root = members[rootIndex >= 0 ? rootIndex : 0];
+			const children = members.filter(member => member.pid !== root.pid);
+			const isApp = children.length > 0;
+			result.push({
+				...root,
+				name: isApp ? (root.appName || root.name) : root.name,
+				depth: 0,
+				entryKind: isApp ? "app" : "process",
+			});
+			for (const child of children)
+				result.push({ ...child, depth: 1, entryKind: "process" });
 		}
-		roots.forEach(r => walk(r, 0));
 		return result;
 	}, [filtered, grouped]);
 

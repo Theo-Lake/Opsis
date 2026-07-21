@@ -10,6 +10,13 @@ public class CpuCollector : ICpuCollector, IDisposable
     private readonly PerformanceCounter _cpuCounter;
     private readonly LhmComputer _lhm;
     private readonly float _baseClock;
+    private readonly string _processorName;
+    private readonly Lazy<int> _pCoreCount;
+    private static readonly TimeSpan FallbackCacheTtl = TimeSpan.FromSeconds(5);
+    private float _fallbackTemperature = -1f;
+    private DateTime _fallbackTemperatureAt = DateTime.MinValue;
+    private float[] _fallbackClockSpeeds = Array.Empty<float>();
+    private DateTime _fallbackClockSpeedsAt = DateTime.MinValue;
 
     private readonly ILogger<CpuCollector> _logger;
 
@@ -19,7 +26,9 @@ public class CpuCollector : ICpuCollector, IDisposable
         _lhm = lhm;
         _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
         _cpuCounter.NextValue(); // First reading is always 0.
-        _baseClock = GetBaseClock();
+        _baseClock = QueryBaseClockFromWmi();
+        _processorName = QueryProcessorNameFromWmi();
+        _pCoreCount = new Lazy<int>(QueryPCoreCount);
         // TODO: CPU temp/clock/power/voltage all read null because Windows Memory Integrity
         // (Core Isolation / HVCI) blocks LHM's Ring0 kernel driver — NOT a library bug, and NOT
         // an elevation issue (process is confirmed elevated). Verified: Memory Integrity is ON.
@@ -40,6 +49,11 @@ public class CpuCollector : ICpuCollector, IDisposable
     }
 
     public float GetBaseClock()
+    {
+        return _baseClock;
+    }
+
+    private float QueryBaseClockFromWmi()
     {
         try
         {
@@ -107,16 +121,24 @@ public class CpuCollector : ICpuCollector, IDisposable
 
 
             if (sensor?.Value != null) return sensor.Value ?? -1f; //TODO doesnt this mean if its null it automatically returns -1f thus never passes to WMI fallback?
-            
+
+            var now = DateTime.UtcNow;
+            if (now - _fallbackTemperatureAt < FallbackCacheTtl)
+                return _fallbackTemperature;
+
+            _fallbackTemperatureAt = now;
+
             // WMI fallback for unsupported hardware
             using var searcher = new ManagementObjectSearcher(@"root\WMI", "SELECT * FROM MSAcpi_ThermalZoneTemperature");
             foreach (ManagementObject obj in searcher.Get())
             {
                 double temp = (Convert.ToDouble(obj["CurrentTemperature"]) - 2732) / 10.0;
-                return (float)temp;
+                _fallbackTemperature = (float)temp;
+                return _fallbackTemperature;
             }
-            
-           return -1f; 
+
+            _fallbackTemperature = -1f;
+            return _fallbackTemperature;
 
         }
         catch (Exception e)
@@ -161,9 +183,20 @@ public class CpuCollector : ICpuCollector, IDisposable
             // WMI fallback if LibreHardwareMonitor returned no real values
             if (clockSpeedsPerCore.All(c => c == -1f))
             {
+                var now = DateTime.UtcNow;
+                if (now - _fallbackClockSpeedsAt < FallbackCacheTtl)
+                    return _fallbackClockSpeeds;
+
+                _fallbackClockSpeedsAt = now;
                 using var searcher = new ManagementObjectSearcher("SELECT CurrentClockSpeed FROM Win32_Processor");
                 foreach (ManagementObject obj in searcher.Get())
-                    return new float[] { Convert.ToSingle(obj["CurrentClockSpeed"]) };
+                {
+                    _fallbackClockSpeeds = new float[] { Convert.ToSingle(obj["CurrentClockSpeed"]) };
+                    return _fallbackClockSpeeds;
+                }
+
+                _fallbackClockSpeeds = Array.Empty<float>();
+                return _fallbackClockSpeeds;
             }
             
             return clockSpeedsPerCore.ToArray();
@@ -213,6 +246,11 @@ public class CpuCollector : ICpuCollector, IDisposable
 
     public int GetPCoreCount()
     {
+        return _pCoreCount.Value;
+    }
+
+    private int QueryPCoreCount()
+    {
         try
         {
             var pCores = GetSensors(SensorType.Clock)
@@ -231,6 +269,11 @@ public class CpuCollector : ICpuCollector, IDisposable
     }
 
     public string GetProcessorName()
+    {
+        return _processorName;
+    }
+
+    private string QueryProcessorNameFromWmi()
     {
         try
         {

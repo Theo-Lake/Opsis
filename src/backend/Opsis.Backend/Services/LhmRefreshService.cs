@@ -34,7 +34,7 @@ public class LhmRefreshService : BackgroundService
                 _logger.LogError(e, "LHM sensor refresh failed.");
             }
 
-            try { await Task.Delay(1000, stoppingToken); }
+            try { await Task.Delay(3000, stoppingToken); }
             catch (OperationCanceledException) { break; }
         }
     }

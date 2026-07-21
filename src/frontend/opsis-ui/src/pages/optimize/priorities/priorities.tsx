@@ -16,8 +16,10 @@ export default function Priorities() {
 		setModes,
 		activeMode,
 		activate,
-		exclusions,
-		setExclusions,
+		globalExclusions,
+		setGlobalExclusions,
+		activeModeExclusions,
+		effectiveExclusions,
 	} = useModes();
 
 	return (
@@ -35,7 +37,13 @@ export default function Priorities() {
 					activeMode={activeMode}
 					onActivate={activate}
 				/>
-				<ExclusionList items={exclusions} onChange={setExclusions} />
+				<ExclusionList
+					items={globalExclusions}
+					onChange={setGlobalExclusions}
+					activeMode={activeMode}
+					modeExclusions={activeModeExclusions}
+					effectiveExclusions={effectiveExclusions}
+				/>
 			</div>
 		</AppLayout>
 	);

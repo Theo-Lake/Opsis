@@ -10,6 +10,10 @@ namespace Opsis.Backend.Collectors.Processes;
 public class ProcessCollector : IProcessCollector
 {
     private readonly ILogger<IProcessCollector> _logger;
+    private Dictionary<int, TimeSpan> _prevCpuTimes = new();
+    private DateTime _prevSampleUtc = DateTime.MinValue;
+    private readonly Dictionary<(int pid, string path), bool> _signatureCache = new();
+
     public ProcessCollector(ILogger<ProcessCollector> logger)
     {
         _logger = logger;
@@ -32,39 +36,59 @@ public class ProcessCollector : IProcessCollector
 
     public List<ProcessReading> GetAllProcesses()
     {
-        // Snapshot 1 — record CPU time for all processes at the same moment
         var processes = Process.GetProcesses();
-        var snapshot1 = new Dictionary<int, TimeSpan>();
+        var sampleUtc = DateTime.UtcNow;
+        var currentCpuTimes = new Dictionary<int, TimeSpan>();
+        var namesByPid = new Dictionary<int, string>();
+        var livePids = new HashSet<int>();
+
         foreach (var p in processes)
         {
-            try { snapshot1[p.Id] = p.TotalProcessorTime; }
-            catch { snapshot1[p.Id] = TimeSpan.Zero; }
+            int pid;
+            try { pid = p.Id; }
+            catch { continue; }
+
+            livePids.Add(pid);
+            try { currentCpuTimes[pid] = p.TotalProcessorTime; }
+            catch { currentCpuTimes[pid] = TimeSpan.Zero; }
+
+            if (!namesByPid.ContainsKey(pid))
+            {
+                try { namesByPid[pid] = p.ProcessName; }
+                catch { }
+            }
         }
 
-        var startTime = DateTime.UtcNow;
-        Thread.Sleep(500); // one sleep for ALL processes
-        var elapsed = (DateTime.UtcNow - startTime).TotalMilliseconds * Environment.ProcessorCount;
+        var elapsed = _prevSampleUtc == DateTime.MinValue
+            ? 0d
+            : (sampleUtc - _prevSampleUtc).TotalMilliseconds * Environment.ProcessorCount;
 
         // Fetch all parent PIDs in one WMI query
         var parentPids = GetAllParentPids();
 
-        // Snapshot 2 — record CPU time again after the delay
         List<ProcessReading> readings = new List<ProcessReading>();
         foreach (var process in processes)
         {
             try
             {
                 process.Refresh();
-                TimeSpan cpuTime2;
-                try { cpuTime2 = process.TotalProcessorTime; }
-                catch { cpuTime2 = TimeSpan.Zero; }
-
                 float cpuUsage = 0f;
-                if (snapshot1.TryGetValue(process.Id, out TimeSpan cpuTime1))
-                    cpuUsage = (float)((cpuTime2 - cpuTime1).TotalMilliseconds / elapsed * 100);
+                if (elapsed > 0d &&
+                    currentCpuTimes.TryGetValue(process.Id, out TimeSpan currentCpuTime) &&
+                    _prevCpuTimes.TryGetValue(process.Id, out TimeSpan previousCpuTime))
+                {
+                    cpuUsage = (float)((currentCpuTime - previousCpuTime).TotalMilliseconds / elapsed * 100);
+                }
 
                 int parentPid = parentPids.TryGetValue(process.Id, out int ppid) ? ppid : -1;
                 string path = GetProcessPath(process);
+                var signatureKey = (process.Id, path);
+                if (!_signatureCache.TryGetValue(signatureKey, out bool isSigned))
+                {
+                    isSigned = IsProcessSigned(path);
+                    _signatureCache[signatureKey] = isSigned;
+                }
+
                 readings.Add(new ProcessReading
                 {
                     Pid = process.Id,
@@ -74,10 +98,12 @@ public class ProcessCollector : IProcessCollector
                     GpuUsage = GetGpuUsage(process),
                     RamUsage = process.WorkingSet64 / 1024f / 1024f,
                     Priority = TryGetPriority(process),
-                    IsSigned = IsProcessSigned(path),
+                    IsSigned = isSigned,
                     IsSuspended = IsProcessSuspended(process),
                     ParentPid = parentPid,
-                    ParentName = parentPid != -1 ? Process.GetProcessById(parentPid)?.ProcessName ?? string.Empty : string.Empty
+                    ParentName = parentPid != -1 && namesByPid.TryGetValue(parentPid, out var parentName)
+                        ? parentName
+                        : string.Empty
                 });
             }
             catch
@@ -85,19 +111,29 @@ public class ProcessCollector : IProcessCollector
                 continue;
             }
         }
+
+        _prevCpuTimes = currentCpuTimes;
+        _prevSampleUtc = sampleUtc;
+
+        foreach (var key in _signatureCache.Keys.Where(key => !livePids.Contains(key.pid)).ToList())
+            _signatureCache.Remove(key);
+
         return readings;
     }
 
+    // Each call performs a full process collection cycle; prefer the shared ProcessCache for routine reads.
     public List<ProcessReading> GetTopCpuProcesses(int count)
     {
         return GetAllProcesses().OrderByDescending(p => p.CpuUsage).Take(count).ToList();
     }
     
+    // Each call performs a full process collection cycle; prefer the shared ProcessCache for routine reads.
     public List<ProcessReading> GetTopRamProcesses(int count)
     {
         return GetAllProcesses().OrderByDescending(p => p.RamUsage).Take(count).ToList();
     }
 
+    // Each call performs a full process collection cycle; prefer the shared ProcessCache for routine reads.
     public List<ProcessReading> GetTopGpuProcesses(int count)
     {
         return  GetAllProcesses().OrderByDescending(p => p.GpuUsage).Take(count).ToList();
@@ -200,50 +236,6 @@ public class ProcessCollector : IProcessCollector
         catch
         {
             return false;
-        }
-    }
-
-    private int GetParentPid(Process prc)
-    {
-        try
-        {
-            using var searcher = new ManagementObjectSearcher($"SELECT ParentProcessId FROM Win32_Process WHERE ProcessId = {prc.Id}");
-            foreach (ManagementObject obj in searcher.Get())
-            {
-                return Convert.ToInt32(obj["ParentProcessId"]);
-            }
-
-            return -1;
-        }
-        catch (Exception e)
-        {
-            _logger.LogError(e, "Error getting parent process");
-            return -1;
-        }
-    }
-
-    //TODO fix performance issue because has to wait 500ms PER process.
-    private float GetCpuUsage(Process prc)
-    {
-        try
-        {
-            DateTime startTime = DateTime.UtcNow; // current date and time in Universal time Coordinated.
-            TimeSpan startCpuTime = prc.TotalProcessorTime;
-
-            Thread.Sleep(500);
-            
-            prc.Refresh();
-            TimeSpan endCpuTime = prc.TotalProcessorTime;
-            DateTime endTime = DateTime.UtcNow;
-            
-            double cpuUsed = (endCpuTime - startCpuTime).TotalMilliseconds;
-            double totalTime = (endTime - startTime).TotalMilliseconds * Environment.ProcessorCount;
-            
-            return (float)(cpuUsed / totalTime * 100);
-        }
-        catch
-        {
-            return 0f;
         }
     }
 

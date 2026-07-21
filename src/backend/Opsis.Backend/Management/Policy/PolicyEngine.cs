@@ -35,11 +35,12 @@ public class PolicyEngine : IPolicyEngine
         "System", "Idle", "Registry", "Memory Compression", "smss", "csrss", "wininit",
         "winlogon", "services", "lsass", "lsaiso", "svchost", "dwm", "fontdrvhost", "sihost",
         "explorer", "taskhostw", "ctfmon", "conhost", "dllhost", "rundll32",
+        "ShellExperienceHost",
         // infrastructure Opsis leans on - suspending these hangs the collector or audio stack
         "wmiprvse", "runtimebroker", "audiodg", "spoolsv", "searchhost", "searchindexer",
         "wudfhost", "csrss", "dashost",
         // dev hosts running Opsis itself (backend under `dotnet run`, the python scorer)
-        "dotnet", "python", "python3", "node", "opsis.backend",
+        "dotnet", "node", "opsis.backend",
     };
 
     // The backend's own process - protected by PID so it holds no matter what the host is
@@ -113,6 +114,7 @@ public class PolicyEngine : IPolicyEngine
         ReconcileSuspensionWatches(snapshot);
         var now = DateTime.UtcNow;
         var snapshotByPid = snapshot.ToDictionary(p => p.Pid);
+        var appNameByPid = snapshot.ToDictionary(p => p.Pid, p => p.AppName);
         var liveAppKeys = new HashSet<string>(
             snapshot.Select(p => NormalizeAppName(p.Name)).Where(name => name.Length > 0));
         foreach (var appKey in liveAppKeys)
@@ -148,18 +150,16 @@ public class PolicyEngine : IPolicyEngine
         var prioritized = _monitoring.Priorities;   // ordered: index 0 = rank 1
         var idleRuleEnabled = _monitoring.InactiveSuspendMinutes > 0 && prioritized.Count == 0;
 
-        // name -> rank (0 = top medal), built once so the per-process lookup is O(1).
-        var rankByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (var i = 0; i < prioritized.Count; i++) rankByName[prioritized[i]] = i;
-
         // A focus return, a newly active priority/mode, or process exit releases idle-only holds.
         foreach (var (pid, idle) in _idleSuspended)
         {
+            snapshotByPid.TryGetValue(pid, out var idleProcess);
+            var idleAppName = idleProcess?.AppName ?? string.Empty;
             if (idleRuleEnabled &&
-                snapshotByPid.ContainsKey(pid) &&
+                idleProcess is not null &&
                 idle.AppKey != foregroundAppKey &&
-                !excluded.Contains(idle.ProcessName) &&
-                !rankByName.ContainsKey(idle.ProcessName))
+                !MatchesAny(excluded, idle.ProcessName, idleAppName) &&
+                FindPriorityRank(prioritized, idle.ProcessName, idleAppName) < 0)
                 continue;
             if (!_idleSuspended.TryRemove(pid, out _)) continue;
             _processManager.resumeProcessById(pid);
@@ -183,13 +183,13 @@ public class PolicyEngine : IPolicyEngine
                 _suspensionWatches.TryRemove(d.Pid, out _);
             }
 
-            if (d.Pid == SelfPid ||
-                NeverTouch.Contains(d.Name) ||
-                d.Name.StartsWith("opsis", StringComparison.OrdinalIgnoreCase))
+            if (IsStructurallyProtected(d.Pid, d.Name, snapshotByPid) ||
+                IsNeverTouch(d.Name))
                 continue;   // hard floor - diagnose-only, never act
 
             // User exclusions: runtime NeverTouch - diagnose only, never act.
-            if (excluded.Contains(d.Name))
+            var appName = appNameByPid.GetValueOrDefault(d.Pid) ?? string.Empty;
+            if (MatchesAny(excluded, d.Name, appName))
                 continue;
 
             // A manual Restore/Resume temporarily hands this PID back to the user. This applies
@@ -200,7 +200,8 @@ public class PolicyEngine : IPolicyEngine
 
             // User priorities: protected floor (never throttled/suspended/killed) AND boosted by
             // rank so the apps the user cares about win contention - rank 1 hardest.
-            if (rankByName.TryGetValue(d.Name, out var rank))
+            var rank = FindPriorityRank(prioritized, d.Name, appName);
+            if (rank >= 0)
             {
                 boostedNow.Add(d.Pid);
                 // Hand-off from the ladder: if Argus had it suspended, wake it - a protected app
@@ -686,6 +687,53 @@ public class PolicyEngine : IPolicyEngine
 
     private static string NormalizeAppName(string? name) =>
         name?.Trim().ToLowerInvariant() ?? string.Empty;
+
+    private static bool MatchesTarget(PolicyTarget target, string processName, string appName)
+    {
+        var candidate = string.Equals(target.Kind, "app", StringComparison.OrdinalIgnoreCase)
+            ? appName
+            : processName;
+        return string.Equals(target.Name, candidate, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool MatchesAny(
+        IEnumerable<PolicyTarget> targets, string processName, string appName) =>
+        targets.Any(target => MatchesTarget(target, processName, appName));
+
+    private static int FindPriorityRank(
+        IReadOnlyList<PolicyTarget> priorities, string processName, string appName)
+    {
+        for (var rank = 0; rank < priorities.Count; rank++)
+            if (MatchesTarget(priorities[rank], processName, appName))
+                return rank;
+        return -1;
+    }
+
+    private static bool IsNeverTouch(string processName) =>
+        NeverTouch.Contains(processName) ||
+        processName.StartsWith("python", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsStructurallyProtected(
+        int pid,
+        string processName,
+        IReadOnlyDictionary<int, ProcessReading> snapshotByPid)
+    {
+        if (pid == SelfPid || processName.StartsWith("opsis", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        var seen = new HashSet<int>();
+        var currentPid = pid;
+        while (seen.Add(currentPid) && snapshotByPid.TryGetValue(currentPid, out var process))
+        {
+            if (currentPid == SelfPid ||
+                process.Name.StartsWith("opsis", StringComparison.OrdinalIgnoreCase))
+                return true;
+            if (process.ParentPid <= 0) break;
+            currentPid = process.ParentPid;
+        }
+
+        return false;
+    }
 
     // True means the ML-anomaly path may use reversible priority rungs but must not suspend.
     // Static-risk kills are evaluated before this method is called and are never gated here.

@@ -1,60 +1,82 @@
 # Opsis
 
-A Windows desktop observability and optimization platform. Opsis provides real-time system telemetry, workload-aware process management, anomaly scoring, and ML-assisted lag prediction — built for engineers, not gamers.
+Opsis is a Windows desktop observability and process-management application. It combines live
+CPU, RAM, GPU, process, and risk telemetry with Argus, an ML-assisted engine that diagnoses
+unusual process behaviour and applies safety-gated policy actions.
 
-**Stack:** React + Tauri (frontend) · C# .NET 8 Worker Service (backend) · SQLite (storage)
+## Project status
 
----
+Opsis is under active development. Development currently runs as three processes:
 
-## Running the project
+1. a Python FastAPI scorer on `127.0.0.1:8077`;
+2. a .NET 8 backend on `localhost:5000`;
+3. a React/Tauri desktop application whose development server uses `localhost:1420`.
 
-### Prerequisites
+The final single-launch Windows package and Windows-startup integration are planned but are not
+implemented yet. A current Tauri build does not automatically bundle or launch the backend and
+scorer.
 
-- [Node.js](https://nodejs.org) (v20+)
-- [Rust](https://rustup.rs) (stable toolchain)
-- [.NET 8 SDK](https://dotnet.microsoft.com/download)
+## Quick start
 
----
+Prerequisites:
 
-### Backend
+- Windows
+- Node.js 20 or newer
+- Rust stable
+- .NET 8 SDK
+- Python environment with the dependencies used by `src/ml/model/scorer.py`
 
-```bash
-cd src/backend
-dotnet run --project Opsis.Backend
+Start each component in a separate terminal, in this order.
+
+### 1. Argus scorer
+
+```powershell
+cd src/ml
+.\.venv-ml\Scripts\Activate.ps1
+cd model
+python use/run.py
 ```
 
-The backend is a .NET Worker Service. It runs continuously, collecting telemetry and exposing data to the frontend.
+### 2. Backend
 
----
+The backend manifest requests administrator privileges because Argus manages processes and reads
+hardware sensors. Run the terminal as Administrator if Windows does not elevate it automatically.
 
-### ML Model - Argus
-
-```bash
-cd src/ml/
-.venv-ml/Scripts/activate.ps1
-cd src/ml/use
-python run.py
+```powershell
+cd src/backend/Opsis.Backend
+dotnet run
 ```
 
-The ML is a Predictive Isolation Forest Model, which uses the stored telemetry data to train itself and make predictions.
+### 3. Desktop application
 
----
-
-
-### Frontend (Tauri desktop app)
-
-```bash
+```powershell
 cd src/frontend/opsis-ui
 npm install
 npm run tauri dev
 ```
 
-This starts the Vite dev server and launches the Tauri desktop window. Hot-reload is enabled for the React layer.
+## Build checks
 
-To build a release binary:
+```powershell
+dotnet build src/backend/Opsis.Backend/Opsis.Backend.csproj --no-restore
 
-```bash
-npm run tauri build
+cd src/frontend/opsis-ui
+npm run build
 ```
 
-The installer will be output to `src-tauri/target/release/bundle/`.
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Development guide](docs/development.md)
+- [Argus model and policy](docs/argus.md)
+- [Testing guide](docs/testing.md)
+- [Packaging plan](docs/packaging.md)
+
+## Repository layout
+
+```text
+src/
+├─ backend/Opsis.Backend/     .NET telemetry, policy, storage, and APIs
+├─ frontend/opsis-ui/         React UI and Tauri desktop host
+└─ ml/model/                  Argus training, evaluation, artifacts, and live scorer
+```

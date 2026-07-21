@@ -111,13 +111,13 @@ public static class AnalyticsEndpoints
             var normalizedRange = range?.ToLowerInvariant() switch
             {
                 "1d" => "1d",
-                "4w" => "4w",
+                "all" => "all",
                 _ => "1w",
             };
             var since = normalizedRange switch
             {
                 "1d" => DateTime.UtcNow.AddDays(-1),
-                "4w" => DateTime.UtcNow.Date.AddDays(-27),
+                "all" => DateTime.MinValue,
                 _ => DateTime.UtcNow.Date.AddDays(-6),
             };
 

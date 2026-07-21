@@ -24,6 +24,9 @@ export interface ProcessEntry {
 	isSuspended?:  boolean;
 	parentName?:   string;
 	parentPid?:    number;
+	appName?:      string;
+	appRootPid?:   number;
+	entryKind?:    "app" | "process";
 	gpuUsage?:     number;
 }
 
@@ -127,6 +130,9 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 					)}
 					{p.pinned && <span className="process-pin">✦</span>}
 					<span className="process-name-text" title={p.name}>{p.name}</span>
+					<span className={`process-kind-chip ${p.entryKind === "app" ? "app" : "process"}`}>
+						{p.entryKind === "app" ? "App" : "Process"}
+					</span>
 				</span>
 
 				<span className="process-pid">{p.pid}</span>

@@ -113,6 +113,8 @@ export default function GPU() {
 			priority:  PRIORITY_MAP[p.priority] ?? "Normal",
 			risk:      { level: riskLevel(p.riskScore), score: Math.round(p.riskScore) },
 			gpuUsage:  p.gpuUsage ?? 0,
+			appName:   p.appName,
+			appRootPid: p.appRootPid,
 		}));
 
 		mapped.sort((a, b) => {

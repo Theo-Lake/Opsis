@@ -100,20 +100,19 @@ public class TelemetryHub : Hub
         await Clients.All.SendAsync("DatabaseStorageState", new { enabled });
     }
 
-    // Priorities page: the ordered list of apps the user wants protected + boosted. Sent as
-    // process names (not PIDs) so it survives PID churn - see MonitoringState. The PolicyEngine
-    // reads this fresh each Argus tick, so the change takes effect on the next pass.
-    public Task SetPriorities(string[] names)
+    // Priorities page: ordered app/process targets. The PolicyEngine reads this fresh each Argus
+    // tick, so the change takes effect on the next pass.
+    public Task SetPriorities(PolicyTarget[] targets)
     {
-        _state.SetPriorities(names);
+        _state.SetPriorities(targets);
         return Task.CompletedTask;
     }
 
     // Priorities page: apps the user marked "never optimize". A runtime extension of the engine's
     // built-in NeverTouch set - Argus diagnoses them but never throttles/suspends/kills them.
-    public Task SetExclusions(string[] names)
+    public Task SetExclusions(PolicyTarget[] targets)
     {
-        _state.SetExclusions(names);
+        _state.SetExclusions(targets);
         return Task.CompletedTask;
     }
 }

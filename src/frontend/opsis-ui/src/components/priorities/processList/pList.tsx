@@ -5,7 +5,15 @@ import { useProcessCatalog } from "../../../hooks/useProcessCatalog";
 import "./plist.css";
 import i18n from "../../../i18n";
 
-export type ProcessOption = { pid: number; name: string; active?: boolean };
+export type ProcessOption = {
+	pid: number;
+	name: string;
+	kind: "app" | "process";
+	active?: boolean;
+	appName?: string;
+	appRootPid?: number;
+	processCount?: number;
+};
 
 const MAX_PRIORITIES = 3;
 const MEDAL = ["gold", "silver", "bronze"]; // rank index -> medal class
@@ -32,7 +40,14 @@ export default function Plist({
 	const [full, setFull] = useState(false);        // "list full" message visible
 	const dragFrom = useRef<number | null>(null);
 	const fullTimer = useRef<number | undefined>(undefined);
-	const activeProcesses: ProcessOption[] = telemetry?.processes ?? [];
+	const activeProcesses: ProcessOption[] = (telemetry?.processes ?? []).map((process: any) => ({
+		pid: process.pid,
+		name: process.name,
+		kind: "process",
+		active: true,
+		appName: process.appName,
+		appRootPid: process.appRootPid,
+	}));
 	const { processes: searchableProcesses, loadingHistory } = useProcessCatalog(activeProcesses);
 
 	// Controlled when a parent passes `items` (a mode sets the list); otherwise self-managed.
@@ -55,10 +70,10 @@ export default function Plist({
 		const seen = new Set<string>();
 		const out: ProcessOption[] = [];
 		for (const p of searchableProcesses) {
-			const key = p.name.toLowerCase();
-			if (!key.includes(q) || seen.has(key)) continue;
+			const key = `${p.kind}:${p.name.toLowerCase()}`;
+			if (!p.name.toLowerCase().includes(q) || seen.has(key)) continue;
 			seen.add(key);
-			out.push({ pid: p.pid, name: p.name });
+			out.push(p);
 		}
 		return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 8);
 	}, [searchableProcesses, query]);
@@ -72,7 +87,7 @@ export default function Plist({
 	const choose = (proc: ProcessOption) => {
 		setQuery("");
 		setOpen(false);
-		if (priorities.some((p) => p.name === proc.name)) return;   // already listed
+		if (priorities.some((p) => p.kind === proc.kind && p.name === proc.name)) return;
 		if (priorities.length >= MAX_PRIORITIES) {
 			flashFull();                                            // no room - tell the user
 			return;
@@ -132,13 +147,15 @@ export default function Plist({
 									) : (
 										matches.map((m) => (
 											<li
-												key={m.name}
+												key={`${m.kind}:${m.name}`}
 												className="search-result"
 												onMouseDown={() => choose(m)}
 											>
 												<span className="result-name">{m.name}</span>
 												<span className="result-pid">
-													{m.active ? `pid ${m.pid}` : i18n.t("priorities.previouslySeen")}
+													<span className={`target-kind ${m.kind}`}>{m.kind === "app" ? "App" : "Process"}</span>
+													{m.kind === "app" ? `${m.processCount ?? 1} processes`
+														: m.active ? `pid ${m.pid}` : i18n.t("priorities.previouslySeen")}
 												</span>
 											</li>
 										))
@@ -184,7 +201,7 @@ export default function Plist({
 					<ul className="pl-rows">
 						{priorities.map((p, i) => (
 							<li
-								key={p.name}
+								key={`${p.kind}:${p.name}`}
 								className={`pl-row${locked ? " locked" : ""}`}
 								draggable={!locked}
 								onDragStart={(e) => {
@@ -205,7 +222,9 @@ export default function Plist({
 								<div className="pl-text">
 									<span className="pl-name">{p.name}</span>
 									<span className="pl-sub">
-										{p.pid > 0 ? `boost active · pid ${p.pid}` : i18n.t("priorities.previouslySeen")}
+										<span className={`target-kind ${p.kind}`}>{p.kind === "app" ? "App" : "Process"}</span>
+										{p.kind === "app" ? `${p.processCount ?? 1} processes`
+											: p.pid > 0 ? `boost active · pid ${p.pid}` : i18n.t("priorities.previouslySeen")}
 									</span>
 								</div>
 								{!locked && (

@@ -87,6 +87,8 @@ export default function Overview() {
 				score: Math.round(p.riskScore),
 			},
 			nameColor: p.isSuspicious ? "#ef4444" : undefined,
+			appName: p.appName,
+			appRootPid: p.appRootPid,
 		}));
 
 	const processCount = telemetry?.processes?.length ?? 0;

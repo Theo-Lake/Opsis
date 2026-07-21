@@ -1,5 +1,22 @@
 namespace Opsis.Backend;
 
+public sealed record PolicyTarget(string Name, string Kind);
+
+internal sealed class PolicyTargetComparer : IEqualityComparer<PolicyTarget>
+{
+    public static readonly PolicyTargetComparer Instance = new();
+
+    public bool Equals(PolicyTarget? x, PolicyTarget? y) =>
+        ReferenceEquals(x, y) ||
+        (x is not null && y is not null &&
+         StringComparer.OrdinalIgnoreCase.Equals(x.Name, y.Name) &&
+         StringComparer.OrdinalIgnoreCase.Equals(x.Kind, y.Kind));
+
+    public int GetHashCode(PolicyTarget target) => HashCode.Combine(
+        StringComparer.OrdinalIgnoreCase.GetHashCode(target.Name),
+        StringComparer.OrdinalIgnoreCase.GetHashCode(target.Kind));
+}
+
 // Shared singleton — Worker reads IsRunning each tick, Hub methods write to it.
 public class MonitoringState
 {
@@ -58,25 +75,30 @@ public class MonitoringState
     }
 
     // User's Priorities-page config, pushed live from the frontend (Hub.SetPriorities/SetExclusions).
-    // Matched by process NAME, not PID: a PID churns and one app (Chrome, Discord) spans many the
-    // user thinks of as a single app. Replaced wholesale on each edit; volatile so the Argus tick
-    // thread sees the swap without a lock.
+    // Targets are explicitly either a process name or a tree-derived app name. Replaced wholesale
+    // on each edit; volatile so the Argus tick thread sees the swap without a lock.
     //
     // Priorities are ORDERED - index 0 is rank 1 (the top medal) - because the boost level scales
     // with rank. Exclusions are an unordered set.
-    private volatile string[] _priorities = Array.Empty<string>();
-    private volatile HashSet<string> _exclusions = new(StringComparer.OrdinalIgnoreCase);
+    private volatile PolicyTarget[] _priorities = Array.Empty<PolicyTarget>();
+    private volatile HashSet<PolicyTarget> _exclusions = new(PolicyTargetComparer.Instance);
 
     // PolicyEngine protects these (never throttles/suspends/kills) AND boosts them, hardest at rank 1.
-    public IReadOnlyList<string> Priorities => _priorities;
+    public IReadOnlyList<PolicyTarget> Priorities => _priorities;
 
     // PolicyEngine leaves these alone entirely - a runtime extension of its NeverTouch floor.
-    public IReadOnlySet<string> Exclusions => _exclusions;
+    public IReadOnlySet<PolicyTarget> Exclusions => _exclusions;
 
-    public void SetPriorities(IEnumerable<string> names) => _priorities = names.ToArray();
+    public void SetPriorities(IEnumerable<PolicyTarget> targets) =>
+        _priorities = targets.Where(IsValidTarget).ToArray();
 
-    public void SetExclusions(IEnumerable<string> names) =>
-        _exclusions = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase);
+    public void SetExclusions(IEnumerable<PolicyTarget> targets) =>
+        _exclusions = new HashSet<PolicyTarget>(targets.Where(IsValidTarget), PolicyTargetComparer.Instance);
+
+    private static bool IsValidTarget(PolicyTarget target) =>
+        !string.IsNullOrWhiteSpace(target.Name) &&
+        (string.Equals(target.Kind, "app", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(target.Kind, "process", StringComparison.OrdinalIgnoreCase));
 
     // "Threats neutralized today" for the Risk page: how many processes Argus killed or suspended
     // today (UTC). In-memory only - it's a live dashboard stat, not worth a table/write per event;
