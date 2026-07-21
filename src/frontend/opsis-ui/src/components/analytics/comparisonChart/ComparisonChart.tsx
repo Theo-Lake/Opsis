@@ -61,7 +61,7 @@ function curveYAt(points: { x: number; y: number }[], x: number): number | null 
 export default function ComparisonChart({
 	title,
 	subtitle = "WITH VS WITHOUT",
-	ranges = ["1D", "1W", "4W"],
+	ranges = ["1D", "1W", "All"],
 	activeRange = "1W",
 	onRangeChange,
 	withData = [],

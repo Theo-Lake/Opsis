@@ -30,7 +30,7 @@ export interface Series {
 	withAvg: number | null;
 	withoutAvg: number | null;
 }
-export type ComparisonRange = "1D" | "1W" | "4W";
+export type ComparisonRange = "1D" | "1W" | "All";
 export const useSeries = (metric: "cpu" | "ram" | "gpu", range: ComparisonRange = "1W") =>
 	useCachedJson<Series>(`${API}/series?metric=${metric}&range=${range.toLowerCase()}`);
 
