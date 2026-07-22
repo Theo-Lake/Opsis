@@ -113,6 +113,7 @@ export default function Overview() {
 						telemetry ? telemetry.cpu.processorName : undefined
 					}
 					color={cpuColor}
+					loading={!telemetry}
 				/>
 				<StatCard
 					title="RAM"
@@ -127,6 +128,7 @@ export default function Overview() {
 							: undefined
 					}
 					color="#22c55e"
+					loading={!telemetry}
 				/>
 				<StatCard
 					title="GPU"
@@ -143,6 +145,7 @@ export default function Overview() {
 								? "#fbbf24"
 								: "#a855f7"
 					}
+					loading={!telemetry}
 				/>
 				<StatCard
 					title={t("common.processes")}
@@ -155,6 +158,7 @@ export default function Overview() {
 							: undefined
 					}
 					color={highRiskCount > 0 ? "#ef4444" : "#2dd4bf"}
+					loading={!telemetry}
 				/>
 			</div>
 

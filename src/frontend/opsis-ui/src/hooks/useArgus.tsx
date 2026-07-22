@@ -100,35 +100,60 @@ export type ModelMetrics = {
 // is up, and live pushes alone only arrive once an action actually fires.
 export function useArgusMetrics() {
 	const [metrics, setMetrics] = useState<ArgusMetrics | null>(null);
+	const [refreshing, setRefreshing] = useState(true);
 	useEffect(() => {
 		let stopped = false;
-		const load = () =>
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		let requestsInFlight = 0;
+		const load = () => {
+			requestsInFlight += 1;
+			setRefreshing(true);
+			return (
 			fetch("http://localhost:5000/api/argus/metrics")
 				.then((r) => (r.ok ? r.json() : Promise.reject()))
 				.then((m) => { if (!stopped) setMetrics(m); })
-				.catch(() => { if (!stopped) setTimeout(load, 3000); });
+				.catch(() => {
+					if (!stopped) {
+						if (retry) clearTimeout(retry);
+						retry = setTimeout(load, 3000);
+					}
+				})
+				.finally(() => {
+					requestsInFlight = Math.max(0, requestsInFlight - 1);
+					if (!stopped && requestsInFlight === 0) setRefreshing(false);
+				})
+			);
+		};
 		load();
+		const refreshTimer = setInterval(load, 60_000);
 
 		const onMetrics = (m: ArgusMetrics) => setMetrics(m);
 		connection.on("ArgusMetrics", onMetrics);
 		return () => {
 			stopped = true;
+			if (retry) clearTimeout(retry);
+			clearInterval(refreshTimer);
 			connection.off("ArgusMetrics", onMetrics);
 		};
 	}, []);
-	return metrics;
+	return { data: metrics, refreshing };
 }
 
 // Validation metrics belong to a trained model and remain fixed until the next retrain. HTTP gives
 // late-opening pages the current snapshot; SignalR updates pages that are already open.
 export function useModelMetrics() {
 	const [metrics, setMetrics] = useState<ModelMetrics | null | undefined>();
+	const [refreshing, setRefreshing] = useState(true);
 
 	useEffect(() => {
 		let stopped = false;
 		let retry: ReturnType<typeof setTimeout> | undefined;
+		let requestsInFlight = 0;
 
-		const load = () =>
+		const load = () => {
+			requestsInFlight += 1;
+			setRefreshing(true);
+			return (
 			fetch("http://localhost:5000/api/argus/model-metrics")
 				.then(async (response) => {
 					if (response.status === 204) return null;
@@ -139,21 +164,32 @@ export function useModelMetrics() {
 					if (!stopped) setMetrics(snapshot);
 				})
 				.catch(() => {
-					if (!stopped) retry = setTimeout(load, 3000);
-				});
+					if (!stopped) {
+						if (retry) clearTimeout(retry);
+						retry = setTimeout(load, 3000);
+					}
+				})
+				.finally(() => {
+					requestsInFlight = Math.max(0, requestsInFlight - 1);
+					if (!stopped && requestsInFlight === 0) setRefreshing(false);
+				})
+			);
+		};
 
 		const onMetrics = (snapshot: ModelMetrics) => setMetrics(snapshot);
 		load();
+		const refreshTimer = setInterval(load, 60_000);
 		connection.on("ModelMetrics", onMetrics);
 
 		return () => {
 			stopped = true;
 			if (retry) clearTimeout(retry);
+			clearInterval(refreshTimer);
 			connection.off("ModelMetrics", onMetrics);
 		};
 	}, []);
 
-	return metrics;
+	return { data: metrics, refreshing };
 }
 
 export type RetrainSchedule = {

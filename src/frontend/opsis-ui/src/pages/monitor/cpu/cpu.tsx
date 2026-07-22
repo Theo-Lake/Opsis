@@ -80,6 +80,7 @@ export default function CPU() {
 							telemetry ? `${processorName ?? "CPU"}` : undefined
 						}
 						color={loadColor(usage)}
+						loading={!telemetry}
 					/>
 					<StatCard
 						title={t("monitor.cpu.average")}
@@ -88,12 +89,14 @@ export default function CPU() {
 						}
 						subtitle={avg1hr != null ? "last hour" : undefined}
 						color="#cbd5e1"
+						loading={!stats}
 					/>
 					<StatCard
 						title={t("monitor.cpu.peak")}
 						value={peak != null ? `${peak.toFixed(0)}%` : undefined}
 						subtitle={formatPeakTime(stats?.peakTimestamp)}
 						color="#fbbf24"
+						loading={!stats}
 					/>
 					<StatCard
 						title={t("monitor.cpu.threads")}
@@ -110,6 +113,7 @@ export default function CPU() {
 								: undefined
 						}
 						color="#2dd4bf"
+						loading={!telemetry}
 					/>
 				</div>
 

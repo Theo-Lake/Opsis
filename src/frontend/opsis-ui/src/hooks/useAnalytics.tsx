@@ -1,4 +1,4 @@
-import { useCachedJson } from "./useCachedJson";
+import { useCachedJson, useCachedJsonState } from "./useCachedJson";
 
 const API = "http://localhost:5000/api/analytics";
 
@@ -21,7 +21,7 @@ export interface Comparison {
 	dataOn?: DataAmount;
 	dataOff?: DataAmount;
 }
-export const useComparison = () => useCachedJson<Comparison>(`${API}/comparison`);
+export const useComparison = () => useCachedJsonState<Comparison>(`${API}/comparison`);
 
 export interface Series {
 	labels: string[];
@@ -56,7 +56,7 @@ export interface Efficiency {
 	history: number[];
 	subScores: { label: string; value: number | null }[];
 }
-export const useEfficiency = () => useCachedJson<Efficiency>(`${API}/efficiency`);
+export const useEfficiency = () => useCachedJsonState<Efficiency>(`${API}/efficiency`);
 
 export interface Impact {
 	totalActions: number;
@@ -70,4 +70,4 @@ export interface Impact {
 	wins: { name: string; actions: number; ramFreedMb: number }[];
 }
 export const useImpact = (range: "1w" | "1m" | "all" = "all") =>
-	useCachedJson<Impact>(`${API}/impact?range=${range}`);
+	useCachedJsonState<Impact>(`${API}/impact?range=${range}`);

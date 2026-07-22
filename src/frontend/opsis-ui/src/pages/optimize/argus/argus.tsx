@@ -18,8 +18,8 @@ function formatRam(mb: number): string {
 
 export default function Argus() {
 	const { t } = useTranslation();
-	const metrics = useArgusMetrics();
-	const modelMetrics = useModelMetrics();
+	const { data: metrics, refreshing: metricsRefreshing } = useArgusMetrics();
+	const { data: modelMetrics, refreshing: modelMetricsRefreshing } = useModelMetrics();
 	const maturity = useMaturity();
 
 	return (
@@ -43,25 +43,28 @@ export default function Argus() {
 						value={metrics ? `${metrics.actionsToday}` : undefined}
 						subtitle={t("argus.interventions")}
 						color="#3b82f6"
+						loading={metricsRefreshing}
 					/>
 					<StatCard
 						title={t("argusValidationAccuracyTitle")}
 						value={modelMetrics ? `${modelMetrics.balancedAccuracy.toFixed(1)}%` : undefined}
 						subtitle={t("argusValidationAccuracy")}
 						color="#a855f7"
-						loading={modelMetrics === undefined}
+						loading={modelMetricsRefreshing}
 					/>
 					<StatCard
 						title={t("argus.ramReclaimed")}
 						value={metrics ? formatRam(metrics.ramReclaimedMb) : undefined}
 						subtitle={t("argus.frozenApps")}
 						color="#22c55e"
+						loading={metricsRefreshing}
 					/>
 					<StatCard
 						title={t("argus.spikes")}
 						value={metrics ? `${metrics.spikesCaught}` : undefined}
 						subtitle={t("argus.beforePeak")}
 						color="#f5a524"
+						loading={metricsRefreshing}
 					/>
 				</div>
 				<ManagedProcesses />

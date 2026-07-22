@@ -140,6 +140,7 @@ export default function GPU() {
 						value={gpu ? `${usage.toFixed(0)}%` : undefined}
 						subtitle={gpu ? gpuName : undefined}
 						color={usageColor(usage)}
+						loading={!gpu}
 					/>
 					<StatCard
 						title={t("monitor.gpu.temperature")}
@@ -150,6 +151,7 @@ export default function GPU() {
 							gpu && temp > 0 ? gpu.temperatureStatus : undefined
 						}
 						color={temp > 0 ? tempColor(temp) : undefined}
+						loading={!gpu}
 					/>
 					<StatCard
 						title={t("monitor.gpu.clock")}
@@ -164,6 +166,7 @@ export default function GPU() {
 								: undefined
 						}
 						color="#2dd4bf"
+						loading={!gpu}
 					/>
 					<StatCard
 						title={t("monitor.gpu.average")}
@@ -172,6 +175,7 @@ export default function GPU() {
 						}
 						subtitle={avg1hr != null ? "last hour" : undefined}
 						color="#cbd5e1"
+						loading={!stats}
 					/>
 					<div className="gpu-vram">
 						<VramCard

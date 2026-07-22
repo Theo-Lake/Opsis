@@ -69,15 +69,15 @@ export default function Analytics() {
 	const [cpuImpactRange, setCpuImpactRange] = useState<"1W" | "1M" | "All">("All");
 	const [cpuRange, setCpuRange] = useState<"1D" | "1W" | "All">("1W");
 	const [ramRange, setRamRange] = useState<"1D" | "1W" | "All">("1W");
-	const comparison = useComparison();
+	const { data: comparison } = useComparison();
 	const cpuSeries = useSeries("cpu", cpuRange);
 	const ramSeries = useSeries("ram", ramRange);
 	const cpuDist = useDistribution("cpu");
 	const ramDist = useDistribution("ram");
-	const efficiency = useEfficiency();
-	const allImpact = useImpact("all");
-	const ramImpact = useImpact(ramImpactRange.toLowerCase() as "1w" | "1m" | "all");
-	const cpuImpact = useImpact(cpuImpactRange.toLowerCase() as "1w" | "1m" | "all");
+	const { data: efficiency } = useEfficiency();
+	const { data: allImpact, refreshing: impactRefreshing } = useImpact("all");
+	const { data: ramImpact } = useImpact(ramImpactRange.toLowerCase() as "1w" | "1m" | "all");
+	const { data: cpuImpact } = useImpact(cpuImpactRange.toLowerCase() as "1w" | "1m" | "all");
 	const subScoreLabel = (label: string) =>
 		label === "Thermal" ? t("analyticsExtra.thermal")
 			: label === "Responsiveness" ? t("analyticsExtra.responsiveness") : label;
@@ -112,10 +112,10 @@ export default function Analytics() {
 			<div className="analytics-page">
 				<div className="stat-row">
 					{/* TODO(logic): all-time / range aggregates from the Argus action ledger + history. */}
-					<StatCard title={t("analytics.totalActions")} value={allImpact ? fmtCount(allImpact.totalActions) : undefined} color="#3b82f6" />
-					<StatCard title={t("analytics.ramReclaimed")} value={allImpact ? fmtBytes(allImpact.totalRamFreedMb * 1024 ** 2) : undefined} color="#22c55e" />
-					<StatCard title={t("analyticsExtra.cpuTimeSaved")} value={allCpuSecondsSaved != null ? fmtCpuTime(allCpuSecondsSaved) : undefined} color="#a855f7" />
-					<StatCard title={t("analyticsExtra.appsOptimized")} value={allImpact?.appsOptimized != null ? fmtCount(allImpact.appsOptimized) : undefined} color="#f59e0b" />
+					<StatCard title={t("analytics.totalActions")} value={allImpact ? fmtCount(allImpact.totalActions) : undefined} color="#3b82f6" loading={impactRefreshing} />
+					<StatCard title={t("analytics.ramReclaimed")} value={allImpact ? fmtBytes(allImpact.totalRamFreedMb * 1024 ** 2) : undefined} color="#22c55e" loading={impactRefreshing} />
+					<StatCard title={t("analyticsExtra.cpuTimeSaved")} value={allCpuSecondsSaved != null ? fmtCpuTime(allCpuSecondsSaved) : undefined} color="#a855f7" loading={impactRefreshing} />
+					<StatCard title={t("analyticsExtra.appsOptimized")} value={allImpact?.appsOptimized != null ? fmtCount(allImpact.appsOptimized) : undefined} color="#f59e0b" loading={impactRefreshing} />
 				</div>
 
 				{/* Hero: the composite score, its breakdown, and its trend over time. */}
