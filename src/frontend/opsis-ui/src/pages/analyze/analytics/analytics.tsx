@@ -8,6 +8,7 @@ import DistributionChart from "../../../components/analytics/distributionChart/D
 import ActionBreakdown from "../../../components/analytics/actionBreakdown/ActionBreakdown";
 import WinsTable from "../../../components/analytics/winsTable/WinsTable";
 import AllocationMap from "../../../components/general/allocationMap/AllocationMap";
+import DataFreshness from "../../../components/general/dataFreshness/DataFreshness";
 import {
 	useComparison,
 	useSeries,
@@ -75,7 +76,7 @@ export default function Analytics() {
 	const cpuDist = useDistribution("cpu");
 	const ramDist = useDistribution("ram");
 	const { data: efficiency } = useEfficiency();
-	const { data: allImpact, refreshing: impactRefreshing } = useImpact("all");
+	const { data: allImpact, refreshing: impactRefreshing, lastUpdated: impactLastUpdated } = useImpact("all");
 	const { data: ramImpact } = useImpact(ramImpactRange.toLowerCase() as "1w" | "1m" | "all");
 	const { data: cpuImpact } = useImpact(cpuImpactRange.toLowerCase() as "1w" | "1m" | "all");
 	const subScoreLabel = (label: string) =>
@@ -110,6 +111,10 @@ export default function Analytics() {
 	return (
 		<AppLayout title="Analytics">
 			<div className="analytics-page">
+				<div className="analytics-stat-header">
+					<span className="analytics-stat-title">{t("common.overview")}</span>
+					<DataFreshness refreshing={impactRefreshing} lastUpdated={impactLastUpdated} />
+				</div>
 				<div className="stat-row">
 					{/* TODO(logic): all-time / range aggregates from the Argus action ledger + history. */}
 					<StatCard title={t("analytics.totalActions")} value={allImpact ? fmtCount(allImpact.totalActions) : undefined} color="#3b82f6" loading={impactRefreshing} />

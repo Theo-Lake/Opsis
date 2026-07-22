@@ -10,6 +10,7 @@ import ActivityFeed from "../../../components/general/activityFeed/ActivityFeed"
 import Recommendations from "../../../components/argus/recommendations/Recommendations";
 import MaturityMeter from "../../../components/analytics/maturityMeter/MaturityMeter";
 import ManagedProcesses from "../../../components/argus/managedProcesses/ManagedProcesses";
+import DataFreshness from "../../../components/general/dataFreshness/DataFreshness";
 
 // MB -> "820 MB" / "1.8 GB"
 function formatRam(mb: number): string {
@@ -18,7 +19,7 @@ function formatRam(mb: number): string {
 
 export default function Argus() {
 	const { t } = useTranslation();
-	const { data: metrics, refreshing: metricsRefreshing } = useArgusMetrics();
+	const { data: metrics, refreshing: metricsRefreshing, lastUpdated: metricsLastUpdated } = useArgusMetrics();
 	const { data: modelMetrics, refreshing: modelMetricsRefreshing } = useModelMetrics();
 	const maturity = useMaturity();
 
@@ -37,6 +38,10 @@ export default function Argus() {
 					baselineHours={maturity?.baselineHours}
 					confidence={maturity?.confidence}
 				/>
+				<div className="argus-stat-header">
+					<span className="argus-stat-title">{t("common.overview")}</span>
+					<DataFreshness refreshing={metricsRefreshing} lastUpdated={metricsLastUpdated} />
+				</div>
 				<div className="stat-row">
 					<StatCard
 						title={t("argus.actionsToday")}

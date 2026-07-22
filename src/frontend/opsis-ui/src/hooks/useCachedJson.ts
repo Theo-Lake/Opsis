@@ -9,12 +9,14 @@ interface CachedJsonOptions {
 export interface CachedJsonState<T> {
 	data: T | null;
 	refreshing: boolean;
+	lastUpdated: Date | null;
 }
 
 function useCachedJsonInternal<T>(url: string, options: CachedJsonOptions, trackRefreshing: boolean): CachedJsonState<T> {
 	const { refreshMs = 60_000, retryMs = 3_000 } = options;
 	const [data, setData] = useState<T | null>(() => getCachedQuery<T>(url)?.value ?? null);
 	const [refreshing, setRefreshing] = useState(trackRefreshing);
+	const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 	const requestsInFlight = useRef(0);
 
 	useEffect(() => {
@@ -31,7 +33,10 @@ function useCachedJsonInternal<T>(url: string, options: CachedJsonOptions, track
 			})
 				.then((value) => {
 					setCachedQuery(url, value);
-					if (!stopped) setData(value);
+					if (!stopped) {
+						setData(value);
+						setLastUpdated(new Date());
+					}
 				})
 				.catch(() => {
 					if (!stopped && retry)
@@ -52,7 +57,7 @@ function useCachedJsonInternal<T>(url: string, options: CachedJsonOptions, track
 		};
 	}, [refreshMs, retryMs, trackRefreshing, url]);
 
-	return { data, refreshing };
+	return { data, refreshing, lastUpdated };
 }
 
 export function useCachedJsonState<T>(url: string, options: CachedJsonOptions = {}): CachedJsonState<T> {

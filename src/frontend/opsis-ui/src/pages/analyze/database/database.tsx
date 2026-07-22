@@ -156,7 +156,7 @@ export default function Database() {
 			<div className="database-page">
 				<div className="db-header">
 					<div className="db-header-left">
-						<span className="db-section-title">{t("database.overview")}</span>
+						<span className="db-section-title">{t("common.overview")}</span>
 						<DataFreshness refreshing={statsRefreshing} lastUpdated={statsLastUpdated} />
 					</div>
 

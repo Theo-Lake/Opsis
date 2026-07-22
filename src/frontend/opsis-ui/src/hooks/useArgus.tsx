@@ -101,6 +101,7 @@ export type ModelMetrics = {
 export function useArgusMetrics() {
 	const [metrics, setMetrics] = useState<ArgusMetrics | null>(null);
 	const [refreshing, setRefreshing] = useState(true);
+	const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 	useEffect(() => {
 		let stopped = false;
 		let retry: ReturnType<typeof setTimeout> | undefined;
@@ -111,7 +112,12 @@ export function useArgusMetrics() {
 			return (
 			fetch("http://localhost:5000/api/argus/metrics")
 				.then((r) => (r.ok ? r.json() : Promise.reject()))
-				.then((m) => { if (!stopped) setMetrics(m); })
+				.then((m) => {
+					if (!stopped) {
+						setMetrics(m);
+						setLastUpdated(new Date());
+					}
+				})
 				.catch(() => {
 					if (!stopped) {
 						if (retry) clearTimeout(retry);
@@ -136,7 +142,7 @@ export function useArgusMetrics() {
 			connection.off("ArgusMetrics", onMetrics);
 		};
 	}, []);
-	return { data: metrics, refreshing };
+	return { data: metrics, refreshing, lastUpdated };
 }
 
 // Validation metrics belong to a trained model and remain fixed until the next retrain. HTTP gives
@@ -144,6 +150,7 @@ export function useArgusMetrics() {
 export function useModelMetrics() {
 	const [metrics, setMetrics] = useState<ModelMetrics | null | undefined>();
 	const [refreshing, setRefreshing] = useState(true);
+	const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
 	useEffect(() => {
 		let stopped = false;
@@ -161,7 +168,10 @@ export function useModelMetrics() {
 					return response.json() as Promise<ModelMetrics>;
 				})
 				.then((snapshot) => {
-					if (!stopped) setMetrics(snapshot);
+					if (!stopped) {
+						setMetrics(snapshot);
+						setLastUpdated(new Date());
+					}
 				})
 				.catch(() => {
 					if (!stopped) {
@@ -189,7 +199,7 @@ export function useModelMetrics() {
 		};
 	}, []);
 
-	return { data: metrics, refreshing };
+	return { data: metrics, refreshing, lastUpdated };
 }
 
 export type RetrainSchedule = {
