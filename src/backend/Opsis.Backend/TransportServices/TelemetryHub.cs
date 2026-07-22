@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.SignalR;
 using Opsis.Backend.Management.Policy;
 using Opsis.Backend.Models;
@@ -7,6 +8,8 @@ namespace Opsis.Backend.TransportServices;
 
 public class TelemetryHub : Hub
 {
+    private const string TelemetryGroup = "telemetry";
+    private static readonly ConcurrentDictionary<string, byte> TelemetryViewers = new();
     private readonly MonitoringState _state;
     private readonly IPolicyEngine _policyEngine;
     private readonly RetrainScheduler _retrain;
@@ -18,10 +21,31 @@ public class TelemetryHub : Hub
         _retrain = retrain;
     }
 
+    public static bool HasTelemetryViewers => !TelemetryViewers.IsEmpty;
+
+    public async Task JoinTelemetry()
+    {
+        await Groups.AddToGroupAsync(Context.ConnectionId, TelemetryGroup);
+        TelemetryViewers.TryAdd(Context.ConnectionId, 0);
+    }
+
+    public async Task LeaveTelemetry()
+    {
+        TelemetryViewers.TryRemove(Context.ConnectionId, out _);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, TelemetryGroup);
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        TelemetryViewers.TryRemove(Context.ConnectionId, out _);
+        await base.OnDisconnectedAsync(exception);
+    }
+
     public static async Task BroadcastAsync(IHubContext<TelemetryHub> context,
         CpuReading cpu, RamReading ram, GpuReading gpu, List<ProcessReading> processes)
     {
-        await context.Clients.All.SendAsync("ReceiveTelemetry", new { cpu, ram, gpu, processes });
+        await context.Clients.Group(TelemetryGroup)
+            .SendAsync("ReceiveTelemetry", new { cpu, ram, gpu, processes });
     }
 
     // Per-tick isolation-forest scatter: one point per process, plotted on (cpu_z, ram_z), plus
@@ -37,7 +61,7 @@ public class TelemetryHub : Hub
             y = d.RamZ,
             anomaly = d.Anomaly,
         });
-        await context.Clients.All.SendAsync("ArgusScatter", new
+        await context.Clients.Group(TelemetryGroup).SendAsync("ArgusScatter", new
         {
             points,
             trees = 300,                                   // n_estimators in train_model.py

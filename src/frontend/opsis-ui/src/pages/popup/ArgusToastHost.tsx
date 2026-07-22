@@ -256,7 +256,7 @@ export default function ArgusToastHost() {
 
 			{visible.map((t) => (
 				<div
-					className={`argus-card ${t.kind}${leaving.has(t.id) ? " leaving" : ""}`}
+					className={`argus-card ${t.kind}${t.kind === "confirm" && t.decision === "killProcess" ? " kill-confirm" : ""}${leaving.has(t.id) ? " leaving" : ""}`}
 					key={t.id}
 					style={{ height: leaving.has(t.id) ? 0 : cardH(t) }}
 				>
@@ -271,7 +271,9 @@ export default function ArgusToastHost() {
 						<X size={13} strokeWidth={2.2} />
 					</button>
 					<div className="argus-card-icon">
-						{t.kind === "confirm" ? (
+						{t.kind === "confirm" && t.decision === "killProcess" ? (
+							<Skull size={18} strokeWidth={1.8} />
+						) : t.kind === "confirm" ? (
 							<ShieldAlert size={18} strokeWidth={1.8} />
 						) : t.kind === "risk" ? (
 							<Skull size={18} strokeWidth={1.8} />

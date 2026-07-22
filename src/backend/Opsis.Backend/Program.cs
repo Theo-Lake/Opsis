@@ -63,8 +63,10 @@ builder.Services.AddSingleton<IPolicyEngine,PolicyEngine>();
 builder.Services.AddSingleton<RetrainScheduler>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<RetrainScheduler>());
 
-builder.Services.AddDbContextFactory<OpsisDbContext>(options =>
-    options.UseSqlite("Data Source=opsis.db"));
+builder.Services.AddSingleton<SqlitePragmaConnectionInterceptor>();
+builder.Services.AddDbContextFactory<OpsisDbContext>((services, options) =>
+    options.UseSqlite("Data Source=opsis.db")
+        .AddInterceptors(services.GetRequiredService<SqlitePragmaConnectionInterceptor>()));
 builder.Services.AddSingleton<IStorageService, StorageService>();
 
 builder.Services.AddSignalR()

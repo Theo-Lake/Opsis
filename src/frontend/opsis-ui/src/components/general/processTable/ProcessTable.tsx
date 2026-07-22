@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ChevronUp, ChevronDown, ChevronsUpDown } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, ChevronUp, ChevronDown, ChevronsUpDown, GitBranch, Network, ShieldOff } from "lucide-react";
 import "./ProcessTable.css";
 import i18n from "../../../i18n";
 
@@ -13,6 +13,7 @@ export interface ProcessEntry {
 	name:          string;
 	cpu:           number;
 	ram:           string;
+	ramMb?:        number;
 	priority:      Priority;
 	risk:          { level: RiskLevel; score: number };
 	nameColor?:    string;
@@ -40,12 +41,28 @@ interface ProcessTableProps {
 	onSort?:      (col: SortCol) => void;
 	grouped?:     boolean;
 	mode?:        "cpu" | "gpu";
+	defaultSortBy?: SortCol;
+	defaultSortDir?: "asc" | "desc";
+	showFilters?: boolean;
+	groupable?: boolean;
+	onGroupedChange?: (grouped: boolean) => void;
+	limit?: number;
 }
+
+type QuickFilter = "suspicious" | "unsigned" | "noparent";
+type FilterKey = QuickFilter | Priority;
+
+const PRIORITY_CHIPS: Priority[] = ["Idle", "Below Normal", "Normal", "Above Normal", "High", "Real Time"];
+
+const PRIORITY_ORDER: Record<Priority, number> = {
+	"Idle": 0, "Below Normal": 1, "Normal": 2, "Above Normal": 3,
+	"High": 4, "Real Time": 5, "Protected": 6,
+};
 
 const PRIORITY_COLOR: Record<Priority, string> = {
 	"Idle":         "#4ade80",
 	"Below Normal": "#94a3b8",
-	"Normal":       "rgba(255,255,255,0.4)",
+	"Normal":       "#cbd5e1",
 	"Above Normal": "#fbbf24",
 	"High":         "#f97316",
 	"Real Time":    "#ef4444",
@@ -74,8 +91,25 @@ const RISK_TEXT: Record<RiskLevel, string> = {
 	High: "#ef4444",
 };
 
-export default function ProcessTable({ processes, loading, selectedPid, onSelect, sortBy, sortDir, onSort, grouped, mode = "cpu" }: ProcessTableProps) {
-	const hasData = processes && processes.length > 0;
+export default function ProcessTable({
+	processes, loading, selectedPid, onSelect, sortBy, sortDir, onSort, grouped,
+	mode = "cpu", defaultSortBy, defaultSortDir = "desc", showFilters = false,
+	groupable = false, onGroupedChange, limit,
+}: ProcessTableProps) {
+	const fallbackSort = defaultSortBy ?? (mode === "gpu" ? "gpu" : "cpu");
+	const [internalSortBy, setInternalSortBy] = useState<SortCol>(fallbackSort);
+	const [internalSortDir, setInternalSortDir] = useState<"asc" | "desc">(defaultSortDir);
+	const [internalGrouped, setInternalGrouped] = useState(false);
+	const [filters, setFilters] = useState<Set<FilterKey>>(new Set());
+	const activeSortBy = onSort ? sortBy : internalSortBy;
+	const activeSortDir = onSort ? sortDir : internalSortDir;
+	const activeGrouped = grouped !== undefined ? grouped : internalGrouped;
+
+	function toggleGrouped() {
+		const next = !activeGrouped;
+		if (grouped === undefined) setInternalGrouped(next);
+		onGroupedChange?.(next);
+	}
 
 	const [collapsedGroups, setCollapsedGroups] = useState<Set<number>>(new Set());
 
@@ -87,16 +121,36 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 		});
 	}
 
+	function toggleFilter(key: FilterKey) {
+		setFilters(prev => {
+			const next = new Set(prev);
+			next.has(key) ? next.delete(key) : next.add(key);
+			return next;
+		});
+	}
+
+	function handleSort(col: SortCol) {
+		if (onSort) {
+			onSort(col);
+			return;
+		}
+		if (col === internalSortBy) setInternalSortDir(dir => dir === "asc" ? "desc" : "asc");
+		else {
+			setInternalSortBy(col);
+			setInternalSortDir("desc");
+		}
+	}
+
 	function SortIcon({ col }: { col: SortCol }) {
-		if (sortBy !== col) return <ChevronsUpDown size={11} className="sort-icon sort-icon-idle" />;
-		return sortDir === "asc"
+		if (activeSortBy !== col) return <ChevronsUpDown size={11} className="sort-icon sort-icon-idle" />;
+		return activeSortDir === "asc"
 			? <ChevronUp   size={11} className="sort-icon sort-icon-active" />
 			: <ChevronDown size={11} className="sort-icon sort-icon-active" />;
 	}
 
 	function SortHeader({ col, label }: { col: SortCol; label: string }) {
 		return (
-			<button className={`process-sort-header${sortBy === col ? " active" : ""}`} onClick={() => onSort?.(col)}>
+			<button className={`process-sort-header${activeSortBy === col ? " active" : ""}`} onClick={() => handleSort(col)}>
 				{label}<SortIcon col={col} />
 			</button>
 		);
@@ -189,6 +243,127 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 		return groups;
 	}
 
+	// Group flat rows into [root, ...children] arrays by collector-assigned app identity.
+	function buildGroupArrays(rows: ProcessEntry[]): ProcessEntry[][] {
+		const map = new Map<string, ProcessEntry[]>();
+		for (const p of rows) {
+			const key = p.appRootPid && p.appRootPid > 0 ? `pid:${p.appRootPid}` : `process:${p.pid}`;
+			const bucket = map.get(key);
+			if (bucket) bucket.push(p);
+			else map.set(key, [p]);
+		}
+		const result: ProcessEntry[][] = [];
+		for (const members of map.values()) {
+			const rootIndex = members.findIndex(m => m.pid === m.appRootPid);
+			const root = members[rootIndex >= 0 ? rootIndex : 0];
+			const children = members.filter(m => m.pid !== root.pid);
+			const isApp = children.length > 0;
+			result.push([
+				{ ...root, name: isApp ? (root.appName || root.name) : root.name, depth: 0, entryKind: isApp ? "app" : "process" },
+				...children.map(c => ({ ...c, depth: 1, entryKind: "process" as const })),
+			]);
+		}
+		return result;
+	}
+
+	function ramValue(p: ProcessEntry): number {
+		if (p.ramMb != null) return p.ramMb;
+		const value = Number.parseFloat(p.ram) || 0;
+		return /gb/i.test(p.ram) ? value * 1024 : value;
+	}
+
+	function compare(a: ProcessEntry, b: ProcessEntry): number {
+		let diff = 0;
+		switch (activeSortBy) {
+			case "pid": diff = a.pid - b.pid; break;
+			case "cpu": diff = a.cpu - b.cpu; break;
+			case "gpu": diff = (a.gpuUsage ?? 0) - (b.gpuUsage ?? 0); break;
+			case "ram": diff = ramValue(a) - ramValue(b); break;
+			case "priority": diff = PRIORITY_ORDER[a.priority] - PRIORITY_ORDER[b.priority]; break;
+			case "risk": diff = a.risk.score - b.risk.score; break;
+		}
+		return activeSortDir === "asc" ? diff : -diff;
+	}
+
+	const counts = useMemo(() => ({
+		suspicious: (processes ?? []).filter(p => p.isSuspicious).length,
+		unsigned: (processes ?? []).filter(p => !p.isSigned).length,
+		noparent: (processes ?? []).filter(p => p.parentPid === -1).length,
+	}), [processes]);
+
+	const priorityCounts = useMemo(() => {
+		const result: Partial<Record<Priority, number>> = {};
+		for (const p of processes ?? []) result[p.priority] = (result[p.priority] ?? 0) + 1;
+		return result;
+	}, [processes]);
+
+	const displayed = useMemo(() => {
+		const activePriorities = PRIORITY_CHIPS.filter(priority => filters.has(priority));
+		const passes = (p: ProcessEntry) => {
+			if (filters.has("suspicious") && !p.isSuspicious) return false;
+			if (filters.has("unsigned") && p.isSigned) return false;
+			if (filters.has("noparent") && p.parentPid !== -1) return false;
+			return activePriorities.length === 0 || activePriorities.includes(p.priority);
+		};
+		const source = (processes ?? []).filter(passes);
+
+		if (activeGrouped) {
+			const groups = buildGroupArrays(source);
+			if (!onSort) {
+				groups.sort((a, b) => compare(a[0], b[0]));
+				for (const group of groups) group.splice(1, group.length - 1, ...group.slice(1).sort(compare));
+			}
+			const flat = groups.flat();
+			return limit == null ? flat : flat.slice(0, limit);
+		}
+
+		if (!onSort) source.sort(compare);
+		return limit == null ? source : source.slice(0, limit);
+	}, [processes, filters, activeGrouped, activeSortBy, activeSortDir, onSort, limit]);
+
+	const hasData = displayed.length > 0;
+
+	const filterBar = (showFilters || groupable) ? (
+		<div className="process-filters process-table-filters">
+			{showFilters && (
+				<>
+					<button className={`process-chip chip-suspicious${filters.has("suspicious") ? " active" : ""}`} onClick={() => toggleFilter("suspicious")}>
+						<AlertTriangle size={12} />{i18n.t("monitor.processes.filters.suspicious")}
+						{counts.suspicious > 0 && <span className="process-chip-count">{counts.suspicious}</span>}
+					</button>
+					<button className={`process-chip chip-unsigned${filters.has("unsigned") ? " active" : ""}`} onClick={() => toggleFilter("unsigned")}>
+						<ShieldOff size={12} />{i18n.t("monitor.processes.filters.unsigned")}
+						{counts.unsigned > 0 && <span className="process-chip-count">{counts.unsigned}</span>}
+					</button>
+					<button className={`process-chip chip-noparent${filters.has("noparent") ? " active" : ""}`} onClick={() => toggleFilter("noparent")}>
+						<GitBranch size={12} />{i18n.t("monitor.processes.filters.noParent")}
+						{counts.noparent > 0 && <span className="process-chip-count">{counts.noparent}</span>}
+					</button>
+					<div className="process-filter-sep" />
+					{PRIORITY_CHIPS.map(priority => {
+						const active = filters.has(priority);
+						const color = PRIORITY_COLOR[priority];
+						return (
+							<button key={priority} className={`process-chip${active ? " active" : ""}`}
+								style={active ? { borderColor: color + "80", color, background: color + "18" } : undefined}
+								onClick={() => toggleFilter(priority)}>
+								{i18n.t(`monitor.processes.filterPriorities.${priority}`)}
+								{(priorityCounts[priority] ?? 0) > 0 && <span className="process-chip-count">{priorityCounts[priority]}</span>}
+							</button>
+						);
+					})}
+				</>
+			)}
+			{groupable && (
+				<div className="process-filter-extra">
+					<button className={`process-chip chip-group${activeGrouped ? " active" : ""}`} onClick={toggleGrouped}>
+						<Network size={12} />{i18n.t("argusManaged.group")}
+					</button>
+				</div>
+			)}
+		</div>
+	) : null;
+
 	const header = (
 		<div className="process-table-header">
 			<span>{i18n.t("common.process")}</span>
@@ -214,6 +389,7 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 	if (!hasData) {
 		return (
 			<div className={tableClass}>
+				{filterBar}
 				{header}
 				<div className="process-table-nodata">
 					{loading ? (
@@ -229,10 +405,11 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 		);
 	}
 
-	if (grouped) {
-		const groups = toGroups(processes!);
+	if (activeGrouped) {
+		const groups = toGroups(displayed);
 		return (
 			<div className={tableClass}>
+				{filterBar}
 				{header}
 				<div className="process-groups">
 					{groups.map((group) => {
@@ -261,9 +438,10 @@ export default function ProcessTable({ processes, loading, selectedPid, onSelect
 
 	return (
 		<div className={tableClass}>
+			{filterBar}
 			{header}
 			<div className="process-table-body">
-				{processes!.map(p => <ProcessRow key={p.pid} p={p} />)}
+				{displayed.map(p => <ProcessRow key={p.pid} p={p} />)}
 			</div>
 		</div>
 	);
