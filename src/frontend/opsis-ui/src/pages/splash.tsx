@@ -1,13 +1,72 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import * as signalR from "@microsoft/signalr";
 import OpsisMark from "../components/layout/OpsisMark";
+import { connection } from "../hooks/useTelemetry";
+
+const MINIMUM_DISPLAY_MS = 2200;
+const READINESS_CAP_MS = 30000;
+const POLL_INTERVAL_MS = 1000;
+const READY_DISPLAY_MS = 150;
 
 export default function Splash() {
 	const navigate = useNavigate();
 
 	useEffect(() => {
-		const t = setTimeout(() => navigate("/overview"), 3200);
-		return () => clearTimeout(t);
+		const startedAt = Date.now();
+		let cancelled = false;
+		let scorerReady = false;
+		let pollTimer: ReturnType<typeof setTimeout> | undefined;
+		let navigationTimer: ReturnType<typeof setTimeout> | undefined;
+		let capTimer: ReturnType<typeof setTimeout> | undefined;
+		const controller = new AbortController();
+
+		const enterOverview = (degraded: boolean) => {
+			if (cancelled || navigationTimer) return;
+			if (capTimer) clearTimeout(capTimer);
+			if (degraded) sessionStorage.setItem("opsis-startup-degraded", "true");
+			else sessionStorage.removeItem("opsis-startup-degraded");
+			const minimumRemaining = Math.max(0, MINIMUM_DISPLAY_MS - (Date.now() - startedAt));
+			navigationTimer = setTimeout(
+				() => { if (!cancelled) navigate("/overview"); },
+				Math.max(READY_DISPLAY_MS, minimumRemaining),
+			);
+		};
+
+		const poll = async () => {
+			if (cancelled) return;
+
+			try {
+				scorerReady = false;
+				const response = await fetch("http://localhost:5000/api/health", {
+					signal: controller.signal,
+				});
+				if (response.ok) {
+					const health = await response.json() as { scorer?: boolean };
+					scorerReady = health.scorer === true;
+				}
+			} catch {
+				// Backend startup and scorer timeouts are expected; retry until the cap.
+			}
+
+			if (cancelled) return;
+			const nowConnected = connection.state === signalR.HubConnectionState.Connected;
+			if (nowConnected && scorerReady) {
+				enterOverview(false);
+				return;
+			}
+			pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
+		};
+
+		capTimer = setTimeout(() => enterOverview(true), READINESS_CAP_MS);
+		void poll();
+		return () => {
+			cancelled = true;
+			controller.abort();
+			if (pollTimer) clearTimeout(pollTimer);
+			if (capTimer) clearTimeout(capTimer);
+			if (navigationTimer) clearTimeout(navigationTimer);
+		};
 	}, [navigate]);
 
 	// staggered, springy reveal for each letter of "psis"

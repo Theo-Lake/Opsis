@@ -88,11 +88,9 @@ export default function HistoryChart({
 
 	return (
 		<div
-			className="hist-card"
-			style={{ "--hist-color": color } as React.CSSProperties}
+			className="hist-card chart-card"
+			style={{ "--card-accent": color, "--hist-color": color } as React.CSSProperties}
 		>
-			<div className="hist-glow" />
-
 			<div className="hist-header">
 				<div className="hist-titles">
 					<span className="hist-title">{title}</span>

@@ -2,6 +2,13 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 
 const en = {
+	splash: {
+		connecting: "Connecting to Opsis…",
+		startingEngine: "Starting analysis engine…",
+		ready: "Ready",
+		degraded: "The analysis engine isn't running yet. Monitoring is still available.",
+		dismiss: "Dismiss startup warning",
+	},
 	watchdogNotificationTitle: "{{name}} is still suspended",
 	watchdogNotificationDetail: "Argus has kept it paused for {{count}} minutes.",
 	argusValidationAccuracyTitle: "Validation Accuracy",
@@ -85,6 +92,13 @@ const en = {
 };
 
 const ptBR = {
+	splash: {
+		connecting: "Conectando ao Opsis…",
+		startingEngine: "Iniciando o mecanismo de análise…",
+		ready: "Pronto",
+		degraded: "O mecanismo de análise ainda não está em execução. O monitoramento continua disponível.",
+		dismiss: "Dispensar aviso de inicialização",
+	},
 	watchdogNotificationTitle: "{{name}} ainda está suspenso",
 	watchdogNotificationDetail: "O Argus o manteve pausado por {{count}} minutos.",
 	argusValidationAccuracyTitle: "Precisão de validação",

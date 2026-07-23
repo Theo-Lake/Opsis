@@ -36,7 +36,7 @@ export default function DistributionChart({
 	const maxPct = Math.max(1, ...withPct, ...withoutPct);
 
 	return (
-		<div className="dist-card">
+		<div className="dist-card chart-card" style={{ "--card-accent": withColor } as React.CSSProperties}>
 			<div className="dist-header">
 				<div className="dist-titles">
 					<span className="dist-title">{title}</span>

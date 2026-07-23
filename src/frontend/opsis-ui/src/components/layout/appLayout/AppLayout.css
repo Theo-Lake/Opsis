@@ -33,18 +33,80 @@
 
 .app-content {
 	flex: 1;
+	width: 100%;
+	max-width: 1600px;
+	margin-inline: auto;
+	box-sizing: border-box;
 	min-height: 0;
+	min-width: 0;
 	padding: 24px;
 	display: flex;
 	flex-direction: column;
 	gap: 16px;
 	overflow-y: auto;
+	overflow-x: hidden;
 	scrollbar-width: none;        /* Firefox */
 	-ms-overflow-style: none;     /* legacy Edge */
 }
 
+/* Shared visualization-card accent. Set --card-accent on the card or its component selector. */
+.chart-card {
+	position: relative;
+}
+
+.chart-card::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: linear-gradient(90deg, transparent, var(--card-accent), transparent);
+	opacity: 0.6;
+	border-top-left-radius: inherit;
+	border-top-right-radius: inherit;
+	pointer-events: none;
+}
+
+.eff-card { --card-accent: #22c55e; }
+.brk-card,
+.mat-card,
+.per-core-chart,
+.iforest { --card-accent: #3b82f6; }
+.dist-card,
+.ram-area-chart,
+.allocation-map,
+.ram-pressure-card { --card-accent: #22c55e; }
+.risk-trend-card,
+.heatmap-card,
+.gauge-card { --card-accent: #f87171; }
+
 .app-content::-webkit-scrollbar {
 	display: none;                /* Chromium / WebView2 */
+}
+
+.startup-warning {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 10px 14px;
+	border-radius: 8px;
+	border: 1px solid rgba(245, 158, 11, 0.3);
+	background: rgba(245, 158, 11, 0.07);
+	color: #f2c56b;
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	flex-shrink: 0;
+}
+
+.startup-warning button {
+	display: flex;
+	padding: 2px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
 }
 
 .pause-banner {

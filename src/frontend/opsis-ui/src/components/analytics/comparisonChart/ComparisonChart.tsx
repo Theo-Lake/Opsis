@@ -125,7 +125,7 @@ export default function ComparisonChart({
 	const hoverLabel = hoverIndex == null ? null : labels[hoverIndex];
 
 	return (
-		<div className="comp-card">
+		<div className="comp-card chart-card" style={{ "--card-accent": withColor } as React.CSSProperties}>
 			<div className="comp-header">
 				<div className="comp-title-block">
 					<div className="comp-title">{title} —</div>

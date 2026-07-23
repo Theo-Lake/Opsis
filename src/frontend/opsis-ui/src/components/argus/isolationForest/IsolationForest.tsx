@@ -51,7 +51,7 @@ export default function IsolationForest() {
 
 	if (!data || data.points.length === 0) {
 		return (
-			<div className="iforest">
+			<div className="iforest chart-card">
 				<Header trees={data?.trees ?? 300} watched={0} found={0} />
 				<div className="iforest-plot empty">
 					<span>{i18n.t("argus.notScoring")}</span>
@@ -73,7 +73,7 @@ export default function IsolationForest() {
 	);
 
 	return (
-		<div className="iforest">
+		<div className="iforest chart-card">
 			<Header trees={data.trees} watched={data.watched} found={data.found} />
 
 			<div className="iforest-plot">

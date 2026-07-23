@@ -49,7 +49,7 @@ const RiskTrendGraph: React.FC<RiskTrendGraphProps> = ({
 	}
 
 	return (
-		<div className="risk-trend-card">
+		<div className="risk-trend-card chart-card">
 			<div className="trend-header">
 				<div className="trend-title">
 					<span className="risk-live-dot" />

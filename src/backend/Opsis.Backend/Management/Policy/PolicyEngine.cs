@@ -23,6 +23,17 @@ public class PolicyEngine : IPolicyEngine
 
     private const int HOLD = 3;     // ticks to hold a rung before escalating - lets it take effect
     private const int COOLDOWN = 3; // consecutive clean ticks before stepping one rung back down
+    // Tunable static-risk CPU-hog gate. CPU is % of total capacity, so this catches multi-core
+    // hogs but not one pegged core on a many-core machine; that tradeoff is acceptable for v1.
+    private const double HogCpuThreshold = 50.0;
+    // Once throttled, require a clear drop below this lower threshold before recovery starts.
+    private const double HogRecoverCpuThreshold = 40.0;
+    private const int HogSustainTicks = 5;
+    private const int HogRecoverTicks = 3;
+    // 70 == IsSuspicious. Unsigned Electron apps in AppData commonly score ~60-68 and are spared;
+    // raise this toward 80 if real-world false positives appear.
+    private const int HogRiskFloor = 70;
+    private const int KillReRequestCooldownSeconds = 10; // tunable post-approval unwind window
     private static readonly TimeSpan NewAppGraceWindow = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan RecentUseWindow = TimeSpan.FromMinutes(10);
 
@@ -51,6 +62,9 @@ public class PolicyEngine : IPolicyEngine
     // Concurrent: Evaluate writes on the tick thread, but denial rollbacks arrive minutes later
     // on a thread-pool thread when the user answers the popup.
     private readonly ConcurrentDictionary<int, (Level level, int badTicks, int cleanTicks)> _state = new();
+    // Independent from the ML ladder: only non-anomalous, high-risk sustained CPU hogs live here.
+    private readonly ConcurrentDictionary<int, (int streak, Level level, int cleanTicks)> _hogState = new();
+    private readonly ConcurrentDictionary<int, byte> _hogPending = new();
     private sealed record CpuIntervention(string ProcessName, string ActionType,
         double ExpectedCpu, DateTime LastSampleAt, double CpuSecondsSaved);
     private readonly ConcurrentDictionary<int, CpuIntervention> _cpuInterventions = new();
@@ -84,6 +98,7 @@ public class PolicyEngine : IPolicyEngine
     // High-risk PIDs already reported while kill permission is off. Concurrent because ReleaseAll
     // can run from the SignalR thread while the scoring tick is evaluating policy.
     private readonly ConcurrentDictionary<int, byte> _killBlockedNotified = new();
+    private readonly ConcurrentDictionary<int, DateTime> _killRequestedAt = new();
     private static readonly TimeSpan ForgiveWindow = TimeSpan.FromMinutes(3);
     private readonly ConcurrentDictionary<int, DateTime> _forgiven = new();
     private string _lastManagedSignature = "";
@@ -185,24 +200,34 @@ public class PolicyEngine : IPolicyEngine
 
             if (IsStructurallyProtected(d.Pid, d.Name, snapshotByPid) ||
                 IsNeverTouch(d.Name))
+            {
+                ReleaseHog(d.Pid);
                 continue;   // hard floor - diagnose-only, never act
+            }
 
             // User exclusions: runtime NeverTouch - diagnose only, never act.
             var appName = appNameByPid.GetValueOrDefault(d.Pid) ?? string.Empty;
             if (MatchesAny(excluded, d.Name, appName))
+            {
+                ReleaseHog(d.Pid);
                 continue;
+            }
 
             // A manual Restore/Resume temporarily hands this PID back to the user. This applies
             // to configured boosts, focus reductions and anomaly-ladder restrictions alike.
             if (_forgiven.TryGetValue(d.Pid, out var forgivenAt) &&
                 DateTime.UtcNow - forgivenAt < ForgiveWindow)
+            {
+                ReleaseHog(d.Pid);
                 continue;
+            }
 
             // User priorities: protected floor (never throttled/suspended/killed) AND boosted by
             // rank so the apps the user cares about win contention - rank 1 hardest.
             var rank = FindPriorityRank(prioritized, d.Name, appName);
             if (rank >= 0)
             {
+                ReleaseHog(d.Pid);
                 boostedNow.Add(d.Pid);
                 // Hand-off from the ladder: if Argus had it suspended, wake it - a protected app
                 // must never stay frozen. Then drop the ladder state; it's boost-managed now.
@@ -237,6 +262,15 @@ public class PolicyEngine : IPolicyEngine
             if (!d.Anomaly)
             {
                 _suspendShieldNotified.TryRemove(d.Pid, out _);
+
+                // A PID already owned by the anomaly ladder is never double-handled. Otherwise,
+                // give the additive untrusted-CPU-hog rule first refusal before focus demotion.
+                if (!_state.ContainsKey(d.Pid) && HandleCpuHog(
+                        d, appKey, foregroundAppKey, now,
+                        riskById.GetValueOrDefault(d.Pid)?.RiskScore ?? 0f,
+                        cpuById.GetValueOrDefault(d.Pid)))
+                    continue;
+
                 if (level == Level.None)
                 {
                     // Full ladder: while priorities are set, healthy non-priority apps step down
@@ -266,6 +300,8 @@ public class PolicyEngine : IPolicyEngine
             // Anomalous: the ladder takes over from any focus demotion. No restore needed - the
             // ladder starts at BelowNormal or lower, and the true original priority survives in
             // ProcessManager's saved map (TryAdd keeps the first save) until full recovery.
+            _hogState.TryRemove(d.Pid, out _);
+            _hogPending.TryRemove(d.Pid, out _);
             _demoted.TryRemove(d.Pid, out _);
 
             // Fall back to a zeroed reading if the process left the cache mid-tick.
@@ -279,13 +315,19 @@ public class PolicyEngine : IPolicyEngine
             {
                 if (_monitoring.ArgusKillAllowed)
                 {
-                    _logger.LogInformation("Argus has detected a risky and reactive process: {pid}. Waiting for user kill confirmation", d.Pid);
-
-                    _logger.LogInformation("Argus requesting permission to kill process: {pid}", d.Pid);
-                    _feed.Push($"Flagged {d.Name} as high risk", "misbehaving + suspicious - kill awaits your approval", "flag");
-                    var kill = _processManager.AIautomation("killProcess", d.Pid, ProcessPriorityClass.Normal,
-                        $"{d.Name}: high-risk and misbehaving - kill requires your approval");
-                    _ = RecordIfConfirmedAsync(kill, d.Pid, d.Name, ArgusActionTypes.Killed, d.Predicted);
+                    if (!_killRequestedAt.TryGetValue(d.Pid, out var lastKill) ||
+                        now - lastKill >= TimeSpan.FromSeconds(KillReRequestCooldownSeconds))
+                    {
+                        _killRequestedAt[d.Pid] = now;
+                        _logger.LogInformation("Argus requesting permission to kill process: {pid}", d.Pid);
+                        _feed.Push($"Flagged {d.Name} as high risk",
+                            "misbehaving + suspicious - kill awaits your approval", "flag");
+                        var kill = _processManager.AIautomation("killProcess", d.Pid,
+                            ProcessPriorityClass.Normal,
+                            $"{d.Name}: high-risk and misbehaving - kill requires your approval");
+                        _ = RecordIfConfirmedAsync(
+                            kill, d.Pid, d.Name, ArgusActionTypes.Killed, d.Predicted);
+                    }
                     _state.TryRemove(d.Pid, out _);
                     continue;                      // kill decision pending - don't stack ladder actions
                 }
@@ -337,6 +379,14 @@ public class PolicyEngine : IPolicyEngine
             _suspendShieldNotified.TryRemove(pid, out _);
             FlushCpuSavings(pid);
         }
+        foreach (var pid in _hogState.Keys.Where(p => !live.Contains(p)).ToList())
+        {
+            _hogState.TryRemove(pid, out _);
+            _hogPending.TryRemove(pid, out _);
+            FlushCpuSavings(pid);
+        }
+        foreach (var pid in _killRequestedAt.Keys.Where(p => !live.Contains(p)).ToList())
+            _killRequestedAt.TryRemove(pid, out _);
         foreach (var (pid, forgivenAt) in _forgiven)
             if (!live.Contains(pid) || now - forgivenAt >= ForgiveWindow)
                 _forgiven.TryRemove(pid, out _);
@@ -386,6 +436,9 @@ public class PolicyEngine : IPolicyEngine
                 pid,
                 names.GetValueOrDefault(pid, "?"),
                 state.level == Level.Suspended ? "Suspended" : "Reduced");
+        foreach (var (pid, hog) in _hogState)
+            if (hog.level != Level.None)
+                managed[pid] = new ArgusManagedProcess(pid, names.GetValueOrDefault(pid, "?"), "Reduced");
         foreach (var (pid, idle) in _idleSuspended)
             managed[pid] = new ArgusManagedProcess(pid, idle.ProcessName, "Suspended");
 
@@ -412,6 +465,15 @@ public class PolicyEngine : IPolicyEngine
             FlushCpuSavings(pid);
             _suspensionWatches.TryRemove(pid, out _);
             released = true;
+        }
+        if (_hogState.TryRemove(pid, out var hog))
+        {
+            if (hog.level != Level.None)
+            {
+                _processManager.restorePriorityProcessById(pid);
+                FlushCpuSavings(pid);
+                released = true;
+            }
         }
         if (_boosted.TryRemove(pid, out _))
         {
@@ -509,6 +571,21 @@ public class PolicyEngine : IPolicyEngine
             _logger.LogInformation("ArgusAI released {Pid} (was {Level})", pid, s.level);
         }
 
+        var hogTracked = _hogState.Keys.ToList();
+        var hogHeldCount = 0;
+        foreach (var pid in hogTracked)
+        {
+            if (!_hogState.TryRemove(pid, out var hog)) continue;
+            if (hog.level != Level.None)
+            {
+                _processManager.restorePriorityProcessById(pid);
+                hogHeldCount++;
+            }
+            FlushCpuSavings(pid);
+            _logger.LogInformation("ArgusAI released CPU-hog throttle on {Pid} (was {Level})", pid, hog.level);
+        }
+        _hogPending.Clear();
+
         // Boosts and focus demotions are Argus-applied too - drop them all so nothing stays
         // pinned or eased behind its back. Focus re-announces if Argus comes back on.
         foreach (var pid in _boosted.Keys.ToList())
@@ -525,12 +602,166 @@ public class PolicyEngine : IPolicyEngine
             FlushCpuSavings(pid);
         _suspensionWatches.Clear();
         _killBlockedNotified.Clear();
+        _killRequestedAt.Clear();
         _forgiven.Clear();
         _focusWasOn = false;
 
-        if (held.Count + idleHeld.Count > 0)
+        if (held.Count + hogHeldCount + idleHeld.Count > 0)
             _feed.Push("Argus turned off",
-                $"released {held.Count + idleHeld.Count} restricted process(es)", "recovery");
+                $"released {held.Count + hogHeldCount + idleHeld.Count} restricted process(es)", "recovery");
+    }
+
+    // Returns true while this rule owns the PID for the tick. It only handles diagnoses the ML
+    // ladder has declined, and its ceiling is Idle: this path can never suspend or kill.
+    private bool HandleCpuHog(ProcessDiagnosis d, string appKey, string? foregroundAppKey,
+        DateTime now, float riskScore, double cpuUsage)
+    {
+        // Current/recent use protects the whole rule. New-app grace is intentionally checked
+        // later and protects only the Idle rung, allowing the gentler BelowNormal step at once.
+        var recentlyUsed = appKey == foregroundAppKey ||
+            (_foregroundApps.ContainsKey(appKey) &&
+             _lastForegroundByApp.TryGetValue(appKey, out var lastForeground) &&
+             now - lastForeground < RecentUseWindow);
+        if (recentlyUsed)
+        {
+            ReleaseHog(d.Pid);
+            return false;
+        }
+
+        if (_hogPending.ContainsKey(d.Pid)) return true;
+
+        var tracked = _hogState.TryGetValue(d.Pid, out var state);
+        var cpuGate = tracked && state.level != Level.None
+            ? HogRecoverCpuThreshold
+            : HogCpuThreshold;
+        var isHog = riskScore >= HogRiskFloor && cpuUsage > cpuGate;
+        if (!isHog)
+        {
+            if (!tracked) return false;
+            if (state.level == Level.None)
+            {
+                _hogState.TryRemove(d.Pid, out _);
+                return false;
+            }
+            var cleanTicks = state.cleanTicks + 1;
+            if (cleanTicks < HogRecoverTicks)
+            {
+                _hogState[d.Pid] = (0, state.level, cleanTicks);
+                return true;
+            }
+
+            BeginHogRecovery(d.Pid, d.Name, state.level);
+            return true;
+        }
+
+        var streak = state.streak + 1;
+        var threshold = state.level == Level.None ? HogSustainTicks : HOLD;
+        if (state.level == Level.Idle || streak < threshold)
+        {
+            _hogState[d.Pid] = (streak, state.level, 0);
+            return true;
+        }
+
+        var next = state.level == Level.None ? Level.BelowNormal : Level.Idle;
+        if (next == Level.Idle &&
+            _firstSeenByApp.TryGetValue(appKey, out var firstSeen) &&
+            now - firstSeen < NewAppGraceWindow)
+        {
+            _hogState[d.Pid] = (streak, state.level, 0);
+            return true;
+        }
+
+        // If focus mode had already eased this PID, transfer ownership without restoring; the
+        // ProcessManager keeps the true original priority from its first touch.
+        _demoted.TryRemove(d.Pid, out _);
+        _hogState[d.Pid] = (0, next, 0);
+        _hogPending[d.Pid] = 0;
+        var target = next == Level.BelowNormal
+            ? ProcessPriorityClass.BelowNormal
+            : ProcessPriorityClass.Idle;
+        var reason = $"{d.Name}: untrusted process using {cpuUsage:F0}% CPU";
+        var action = _processManager.AIautomation("setPriorityProcess", d.Pid, target, reason);
+        _ = CompleteHogActionAsync(action, d.Pid, d.Name, next, state.level, cpuUsage);
+
+        if (next == Level.BelowNormal)
+            _feed.Push($"Throttling {d.Name}",
+                $"untrusted process using {cpuUsage:F0}% CPU", "action", d.Name);
+        _logger.LogInformation(
+            "ArgusAI risk-gated CPU hog {Pid} ({Name}) -> {Level}; risk {Risk}, CPU {Cpu:F1}%",
+            d.Pid, d.Name, next, riskScore, cpuUsage);
+        return true;
+    }
+
+    private async Task CompleteHogActionAsync(Task<ActionOutcome> action, int pid,
+        string processName, Level attempted, Level previous, double expectedCpu)
+    {
+        var outcome = await action;
+        _hogPending.TryRemove(pid, out _);
+        if (outcome == ActionOutcome.Executed)
+        {
+            // A guard may have released the PID while Safe Mode confirmation was open.
+            if (!_hogState.TryGetValue(pid, out var current) || current.level != attempted)
+            {
+                _processManager.restorePriorityProcessById(pid);
+                return;
+            }
+
+            if (attempted == Level.BelowNormal)
+            {
+                _metrics.RecordAction(false, 0, true);
+                await _actionHistory.RecordAsync(
+                    processName, ArgusActionTypes.PriorityReduced, false);
+                _cpuInterventions.TryAdd(pid, new CpuIntervention(
+                    processName, ArgusActionTypes.PriorityReduced,
+                    expectedCpu, DateTime.UtcNow, 0));
+            }
+            await BroadcastManagedIfChangedAsync();
+            return;
+        }
+
+        await _actionHistory.RecordDeniedAsync(
+            processName, ArgusActionTypes.PriorityReduced, outcome);
+        if (previous == Level.None)
+            _hogState.TryRemove(pid, out _);
+        else
+            _hogState[pid] = (0, previous, 0);
+    }
+
+    private void BeginHogRecovery(int pid, string processName, Level previous)
+    {
+        if (!_hogPending.TryAdd(pid, 0)) return;
+        var action = _processManager.AIautomation("restorePriorityProcess", pid,
+            ProcessPriorityClass.Normal, "CPU stable again - restoring original priority");
+        _ = CompleteHogRecoveryAsync(action, pid, processName, previous);
+    }
+
+    private async Task CompleteHogRecoveryAsync(Task<ActionOutcome> action, int pid,
+        string processName, Level previous)
+    {
+        var outcome = await action;
+        _hogPending.TryRemove(pid, out _);
+        if (outcome == ActionOutcome.Executed)
+        {
+            _hogState.TryRemove(pid, out _);
+            FlushCpuSavings(pid);
+            _feed.Push($"{processName} recovered", "original priority restored",
+                "recovery", processName);
+            await BroadcastManagedIfChangedAsync();
+            return;
+        }
+
+        if (_hogState.ContainsKey(pid))
+            _hogState[pid] = (0, previous, 0);
+    }
+
+    // Guard/config changes release a hog restriction immediately. A pending Safe Mode approval
+    // is corrected by CompleteHogActionAsync if it arrives after this ownership was removed.
+    private void ReleaseHog(int pid)
+    {
+        if (!_hogState.TryRemove(pid, out var hog)) return;
+        if (hog.level != Level.None)
+            _processManager.restorePriorityProcessById(pid);
+        FlushCpuSavings(pid);
     }
 
     // Human-readable "why" built from the ML diagnosis - shown in the popup and activity feed,

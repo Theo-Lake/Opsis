@@ -130,7 +130,7 @@ export default function RAM() {
 
 				{/* Main row — memory ring card + consumers */}
 				<div className="ram-columns">
-					<div className="ram-pressure-card">
+					<div className="ram-pressure-card chart-card">
 						<div className="ram-pressure-top">
 							<MemoryRing
 								pct={usagePct}

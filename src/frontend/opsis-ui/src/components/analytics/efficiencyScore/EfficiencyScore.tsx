@@ -62,9 +62,7 @@ export default function EfficiencyScore({
 	}
 
 	return (
-		<div className="eff-card">
-			<div className="eff-glow" />
-
+		<div className="eff-card chart-card">
 			<div className="eff-head">
 				<div className="eff-titles">
 					<span className="eff-label">{i18n.t("analytics.efficiency")}</span>

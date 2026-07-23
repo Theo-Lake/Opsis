@@ -32,7 +32,7 @@ const Heatmap: React.FC<HeatmapProps> = ({ data = [], loading = false }) => {
 	const hasData = data.length > 0;
 
 	return (
-		<div className="heatmap-card">
+		<div className="heatmap-card chart-card">
 			{/* Header */}
 			<div className="heatmap-header">
 				<div className="heatmap-title">

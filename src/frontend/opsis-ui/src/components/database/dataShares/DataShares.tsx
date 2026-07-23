@@ -40,11 +40,9 @@ const ShareCard: React.FC<ShareCardProps> = ({ item }) => {
 
 	return (
 		<div
-			className="share-card"
-			style={{ "--share-color": color } as React.CSSProperties}
+			className="share-card chart-card"
+			style={{ "--card-accent": color, "--share-color": color } as React.CSSProperties}
 		>
-			<div className="share-card__glow" />
-
 			<h3 className="share-card__title">{t("database.dataShare", { resource })}</h3>
 
 			<div className="share-card__body">

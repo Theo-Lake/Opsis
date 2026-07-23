@@ -101,6 +101,7 @@ app.MapProcessEndpoints();
 app.MapMonitoringEndpoints();
 app.MapAnalyticsEndpoints();
 app.MapRiskEndpoints();
+app.MapHealthEndpoints();
 app.DeleteDb();
 app.OptimizeDb();
 app.Services.GetRequiredService<ActionConfirmation>().MapEndpoint(app);

@@ -136,11 +136,9 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 
 	return (
 		<div
-			className="trend-card"
-			style={{ "--trend-color": color } as React.CSSProperties}
+			className="trend-card chart-card"
+			style={{ "--card-accent": color, "--trend-color": color } as React.CSSProperties}
 		>
-			<div className="trend-card__glow" />
-
 			<div className="trend-card__header">
 				<h3 className="trend-card__title">{title}</h3>
 				<div className="trend-tabs">

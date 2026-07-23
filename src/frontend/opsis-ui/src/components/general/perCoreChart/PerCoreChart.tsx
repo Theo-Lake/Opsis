@@ -36,7 +36,7 @@ export default function PerCoreChart({ data, title = i18n.t("monitor.cpu.coreAve
 	const yTicks = [0, yMax * 0.25, yMax * 0.5, yMax * 0.75, yMax].map(Math.round);
 
 	return (
-		<div className="per-core-chart">
+		<div className="per-core-chart chart-card">
 			<div className="per-core-chart-header">
 				<span className="per-core-chart-title">{title}</span>
 			</div>

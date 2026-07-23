@@ -25,7 +25,7 @@ export default function AllocationMap({
 	const hasData = total > 0;
 
 	return (
-		<div className="allocation-map">
+		<div className="allocation-map chart-card">
 			<span className="allocation-map-title">{title}</span>
 
 			{hasData ? (

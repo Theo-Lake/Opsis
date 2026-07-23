@@ -103,12 +103,14 @@ export default function Database() {
 	const [activeTable, setActiveTable] = useState("CpuReadings");
 	// Backend-owned: turning this off skips telemetry writes only. Collection, live telemetry,
 	// Argus scoring, and process policy continue normally.
-	const { storageEnabled: storing, setStorageEnabled } = useMonitoring();
+	const { paused, storageEnabled: storing, setStorageEnabled } = useMonitoring();
 	const [showStorageOff, setShowStorageOff] = useState(false);
 	const { argusEnabled } = useArgusSettings();
 	const { status } = useTelemetry();
 	// Blue while storing (Argus on or off); red only when the backend is unreachable; grey when off.
-	const storageState = !storing
+	const storageActive = storing && !paused;
+	const argusActive = argusEnabled && !paused;
+	const storageState = !storageActive
 		? "off"
 		: status !== "connected"
 			? "no-signal"
@@ -178,7 +180,7 @@ export default function Database() {
 												argusEnabled ? "" : "db-argus-off"
 											}
 										>
-											Argus {argusEnabled ? t("database.on") : t("database.off")}
+											Argus {argusActive ? t("database.on") : t("database.off")}
 										</span>
 									</>
 								)}
@@ -188,17 +190,19 @@ export default function Database() {
 							data-tutorial="database-storage"
 							className="db-store-btn"
 								onClick={() => {
-									if (storing) setShowStorageOff(true);
+									if (storageActive) setShowStorageOff(true);
 									else void setStorageEnabled(true).then(refetchStats).catch(() => {});
 								}}
-							disabled={storageState === "no-signal"}
+							disabled={paused || storageState === "no-signal"}
 							title={
-								storing
+								paused
+									? t("shell.pauseBanner")
+									: storageActive
 									? t("database.turnOffTitle")
 									: t("database.turnOnTitle")
 							}
 						>
-							{storing ? (
+							{storageActive ? (
 								<DatabaseIcon size={18} strokeWidth={2} />
 							) : (
 								<Lock size={17} strokeWidth={2.2} />
