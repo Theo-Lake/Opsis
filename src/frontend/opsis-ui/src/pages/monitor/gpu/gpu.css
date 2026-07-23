@@ -33,3 +33,9 @@
 .gpu-chart .per-core-chart {
 	height: 100%;
 }
+
+@media (min-width: 1600px) {
+	.gpu-chart {
+		height: 320px;
+	}
+}

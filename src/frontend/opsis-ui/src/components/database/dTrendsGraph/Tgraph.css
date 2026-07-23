@@ -167,3 +167,11 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (min-width: 1600px) {
+	.trend-empty,
+	.trend-yaxis,
+	.trend-chart {
+		height: 210px;
+	}
+}

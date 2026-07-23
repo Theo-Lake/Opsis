@@ -121,3 +121,9 @@
   color: var(--text-muted);
   white-space: nowrap;
 }
+
+@media (min-width: 1600px) {
+	.chart-area {
+		height: 280px;
+	}
+}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TZ_OFFSET_MINUTES } from "./timezone";
 
 const API = "http://localhost:5000/api";
 const DB_STATS_REFRESH_EVENT = "opsis:refresh-db-stats";
@@ -246,7 +247,7 @@ export function useDbTrends(days = 30) {
 	useEffect(() => {
 		let stopped = false;
 		const load = (retry: boolean) =>
-			fetch(`${API}/db/trends?days=${days}`)
+			fetch(`${API}/db/trends?days=${days}&tzOffsetMinutes=${TZ_OFFSET_MINUTES}`)
 				.then((r) => (r.ok ? r.json() : Promise.reject()))
 				.then((t) => {
 					if (!stopped) setTrends(t);

@@ -26,3 +26,19 @@
 .cpu-page .bottom-row .per-core-load {
 	flex: 1;
 }
+
+@media (min-width: 1600px) {
+	.cpu-page .middle-row {
+		min-height: 320px;
+	}
+
+	.cpu-page .per-core-chart-plot {
+		flex: 1;
+		height: auto;
+		min-height: 280px;
+	}
+
+	.cpu-page .per-core-load-grid {
+		justify-content: safe center;
+	}
+}

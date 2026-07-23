@@ -92,6 +92,12 @@
   overflow: visible;
 }
 
+@media (min-width: 1600px) {
+	.comp-chart {
+		height: 180px;
+	}
+}
+
 .comp-hover-line {
   stroke: rgba(255, 255, 255, 0.24);
   stroke-width: 1;

@@ -1,5 +1,6 @@
 import "./EfficiencyScore.css";
 import i18n from "../../../i18n";
+import { useElementWidth } from "../../../hooks/useElementWidth";
 
 interface SubScore {
 	label: string;
@@ -43,8 +44,7 @@ export default function EfficiencyScore({
 	const deltaIsNegative = delta?.trim().startsWith("-") ?? false;
 	const subs: SubScore[] = subScores ?? DEFAULT_SUBS().map((label) => ({ label }));
 
-	const width = 520;
-	const height = 90;
+	const { ref: trendRef, width, height } = useElementWidth<HTMLDivElement>(520, 90);
 	const pad = 8;
 	let linePath = "";
 	let areaPath = "";
@@ -82,7 +82,7 @@ export default function EfficiencyScore({
 			</div>
 
 			{/* score trend over time */}
-			<div className="eff-trend">
+			<div className="eff-trend" ref={trendRef}>
 				{hasHistory ? (
 					<svg
 						viewBox={`0 0 ${width} ${height}`}

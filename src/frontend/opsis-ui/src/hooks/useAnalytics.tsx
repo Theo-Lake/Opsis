@@ -1,4 +1,5 @@
 import { useCachedJson, useCachedJsonState } from "./useCachedJson";
+import { TZ_OFFSET_MINUTES } from "./timezone";
 
 const API = "http://localhost:5000/api/analytics";
 
@@ -21,7 +22,8 @@ export interface Comparison {
 	dataOn?: DataAmount;
 	dataOff?: DataAmount;
 }
-export const useComparison = () => useCachedJsonState<Comparison>(`${API}/comparison`);
+export const useComparison = () =>
+	useCachedJsonState<Comparison>(`${API}/comparison?tzOffsetMinutes=${TZ_OFFSET_MINUTES}`);
 
 export interface Series {
 	labels: string[];
@@ -32,7 +34,7 @@ export interface Series {
 }
 export type ComparisonRange = "1D" | "1W" | "All";
 export const useSeries = (metric: "cpu" | "ram" | "gpu", range: ComparisonRange = "1W") =>
-	useCachedJson<Series>(`${API}/series?metric=${metric}&range=${range.toLowerCase()}`);
+	useCachedJson<Series>(`${API}/series?metric=${metric}&range=${range.toLowerCase()}&tzOffsetMinutes=${TZ_OFFSET_MINUTES}`);
 
 export interface Distribution {
 	binLabels: string[];
@@ -48,7 +50,8 @@ export interface Maturity {
 	baselineHours: number;
 	confidence: string;
 }
-export const useMaturity = () => useCachedJson<Maturity>(`${API}/maturity`);
+export const useMaturity = () =>
+	useCachedJson<Maturity>(`${API}/maturity?tzOffsetMinutes=${TZ_OFFSET_MINUTES}`);
 
 export interface Efficiency {
 	score: number | null;
@@ -56,7 +59,8 @@ export interface Efficiency {
 	history: number[];
 	subScores: { label: string; value: number | null }[];
 }
-export const useEfficiency = () => useCachedJsonState<Efficiency>(`${API}/efficiency`);
+export const useEfficiency = () =>
+	useCachedJsonState<Efficiency>(`${API}/efficiency?tzOffsetMinutes=${TZ_OFFSET_MINUTES}`);
 
 export interface Impact {
 	totalActions: number;
@@ -70,4 +74,4 @@ export interface Impact {
 	wins: { name: string; actions: number; ramFreedMb: number }[];
 }
 export const useImpact = (range: "1w" | "1m" | "all" = "all") =>
-	useCachedJsonState<Impact>(`${API}/impact?range=${range}`);
+	useCachedJsonState<Impact>(`${API}/impact?range=${range}&tzOffsetMinutes=${TZ_OFFSET_MINUTES}`);

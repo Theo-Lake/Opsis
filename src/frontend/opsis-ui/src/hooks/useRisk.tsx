@@ -1,11 +1,11 @@
 import { useCachedJson } from "./useCachedJson";
+import { TZ_OFFSET_MINUTES } from "./timezone";
 
 const API = "http://localhost:5000/api/risk";
 // JS Date.getTimezoneOffset() convention (UTC minus local, in minutes). Sent so the backend can
 // bucket "today"/day boundaries on the user's local clock instead of UTC's - otherwise UTC
 // midnight can land hours into the afternoon/evening and risk activity from earlier the same
 // local day silently drops off "risks found today".
-const TZ_OFFSET_MINUTES = new Date().getTimezoneOffset();
 
 export interface RiskTrend {
 	data: number[];

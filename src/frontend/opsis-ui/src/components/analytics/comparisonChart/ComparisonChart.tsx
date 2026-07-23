@@ -1,6 +1,7 @@
 import "./ComparisonChart.css";
 import i18n from "../../../i18n";
 import { useState } from "react";
+import { useElementWidth } from "../../../hooks/useElementWidth";
 
 interface ComparisonChartProps {
 	title: string;
@@ -75,8 +76,7 @@ export default function ComparisonChart({
 	diffLabel,
 }: ComparisonChartProps) {
 	const [hoverPx, setHoverPx] = useState<number | null>(null);   // continuous SVG x, not an index
-	const width = 340;
-	const height = 120;
+	const { ref: chartRef, width, height } = useElementWidth<HTMLDivElement>(340, 120);
 	const padTop = 18;
 	const padBottom = 8;
 	const chartH = height - padTop - padBottom;
@@ -144,7 +144,7 @@ export default function ComparisonChart({
 				</div>
 			</div>
 
-			<div className="comp-chart">
+			<div className="comp-chart" ref={chartRef}>
 				{hasData ? (
 					<>
 						<svg
