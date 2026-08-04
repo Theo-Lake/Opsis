@@ -49,6 +49,7 @@ export interface Maturity {
 	daysOfData: number;
 	baselineHours: number;
 	confidence: string;
+	daysRemaining: number; // days of use left before the model is considered mature
 }
 export const useMaturity = () =>
 	useCachedJson<Maturity>(`${API}/maturity?tzOffsetMinutes=${TZ_OFFSET_MINUTES}`);

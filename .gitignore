@@ -9,6 +9,8 @@
 # Build output
 bin/
 obj/
+build/
+src/frontend/opsis-ui/src-tauri/binaries/
 
 # Per-install alpha identity — generated locally at runtime, never ship or commit it.
 src/backend/Opsis.Backend/alpha_tester.json

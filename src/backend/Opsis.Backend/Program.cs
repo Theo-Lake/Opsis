@@ -15,6 +15,15 @@ using Opsis.Backend.Storage;
 using Opsis.Backend.TransportServices;
 
 var builder = WebApplication.CreateBuilder(args);
+var opsisDataDirectory = Environment.GetEnvironmentVariable("OPSIS_DATA_DIR");
+if (string.IsNullOrWhiteSpace(opsisDataDirectory))
+{
+    opsisDataDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Opsis");
+}
+Directory.CreateDirectory(opsisDataDirectory);
+var databasePath = Path.Combine(opsisDataDirectory, "opsis.db");
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
 builder.Logging.AddFilter("System.Net.Http.HttpClient", LogLevel.Warning); // silence per-request info + failure stack spam
 
@@ -65,7 +74,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<RetrainScheduler>(
 
 builder.Services.AddSingleton<SqlitePragmaConnectionInterceptor>();
 builder.Services.AddDbContextFactory<OpsisDbContext>((services, options) =>
-    options.UseSqlite("Data Source=opsis.db")
+    options.UseSqlite($"Data Source={databasePath}")
         .AddInterceptors(services.GetRequiredService<SqlitePragmaConnectionInterceptor>()));
 builder.Services.AddSingleton<IStorageService, StorageService>();
 
@@ -78,12 +87,19 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 
 builder.Services.AddCors(options =>
     options.AddPolicy("TauriOrigin", policy =>
-        policy.WithOrigins("http://localhost:1420")
+        policy.WithOrigins("http://localhost:1420", "http://tauri.localhost", "https://tauri.localhost")
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials()));
 
 var app = builder.Build();
+
+// A fresh install starts with an empty database — create the model schema first, otherwise the
+// idempotent top-ups below reference tables that don't exist yet. No-op when tables already exist.
+using (var db = app.Services.GetRequiredService<IDbContextFactory<OpsisDbContext>>().CreateDbContext())
+{
+    db.Database.EnsureCreated();
+}
 
 // Ensure the ArgusEnabled label column exists on the telemetry tables (idempotent) before the
 // collector starts inserting, so every row can be split into with-Argus vs non-Argus for Analytics.

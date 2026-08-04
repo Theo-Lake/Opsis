@@ -37,6 +37,7 @@ export default function Argus() {
 					daysOfData={maturity?.daysOfData}
 					baselineHours={maturity?.baselineHours}
 					confidence={maturity?.confidence}
+					daysRemaining={maturity?.daysRemaining}
 				/>
 				<div className="argus-stat-header">
 					<span className="argus-stat-title">{t("common.overview")}</span>

@@ -6,6 +6,19 @@
   "permissions": [
     "core:default",
     "opener:default",
+    {
+      "identifier": "shell:allow-spawn",
+      "allow": [
+        {
+          "name": "binaries/opsis-backend",
+          "sidecar": true
+        },
+        {
+          "name": "binaries/opsis-scorer",
+          "sidecar": true
+        }
+      ]
+    },
     "core:webview:allow-create-webview-window",
     "core:window:allow-close",
     "core:window:allow-show",

@@ -287,8 +287,24 @@ const persist = (patch: Record<string, unknown>) => {
 	} catch {}
 };
 
+// Must agree with the boot decision in App.tsx: an explicitly persisted state wins, otherwise
+// "Start Argus automatically" is the authority and missing/false stays safely off. Defaulting
+// this to true instead rendered the power button ON on a fresh profile while the backend had
+// been told Argus was off - so nothing was ever scored and the forest stayed empty.
+function readPersistedArgusState() {
+	try {
+		const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+		return {
+			safeMode: s.safeMode !== false,
+			argusEnabled: s.argusEnabled ?? s.argusStartup === true,
+		};
+	} catch {
+		return { safeMode: true, argusEnabled: false };
+	}
+}
+
 export function useArgusSettings() {
-	const [state, setState] = useState({ safeMode: true, argusEnabled: true });
+	const [state, setState] = useState(readPersistedArgusState);
 
 	useEffect(() => {
 		try {

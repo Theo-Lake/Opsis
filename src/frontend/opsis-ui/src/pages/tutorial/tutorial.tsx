@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -32,9 +32,15 @@ export default function Tutorial() {
 		navigate("/overview");
 	}, [navigate]);
 
+	// First-run check. The component mounts while Splash still owns "/", so wait for the first
+	// navigation away from it, then check exactly once — route changes during the tour must not
+	// restart it.
+	const firstRunChecked = useRef(false);
 	useEffect(() => {
-		if (location.pathname !== "/" && shouldShowTutorial()) start();
-	}, []); // First-run check only; route changes during the tour must not restart it.
+		if (firstRunChecked.current || location.pathname === "/") return;
+		firstRunChecked.current = true;
+		if (shouldShowTutorial()) start();
+	}, [location.pathname, start]);
 
 	useEffect(() => {
 		const onStart = () => start();

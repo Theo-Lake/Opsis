@@ -73,7 +73,7 @@ export default function Settings() {
 		optimizeDatabase,
 	} = useDatabaseMaintenance();
 
-	const [startup, setStartup] = useState(true);
+	const [startup, setStartup] = useState(false);
 	const [argusStartup, setArgusStartup] = useState(false);
 	const [showDelete, setShowDelete] = useState(false);
 	const [showOptimize, setShowOptimize] = useState(false);
@@ -112,7 +112,6 @@ export default function Settings() {
 		try {
 			const raw = localStorage.getItem(SETTINGS_KEY);
 			const s = raw ? JSON.parse(raw) : {};
-			if (s.startup !== undefined) setStartup(s.startup);
 			if (s.argusStartup !== undefined) setArgusStartup(s.argusStartup);
 			if (s.language !== undefined) setLanguage(s.language);
 			if (s.retrainDays !== undefined) setRetrainDays(s.retrainDays);
@@ -140,6 +139,9 @@ export default function Settings() {
 		} catch {}
 		pushWatchdog(loadedWatchdogOn, loadedWatchdogMins);
 		pushInactiveSuspend(loadedInactiveSuspendMins);
+		invoke<boolean>("is_autostart_enabled")
+			.then(setStartup)
+			.catch((error) => console.error("Could not query Windows autostart:", error));
 	}, []);
 
 	const pushWatchdog = (enabled: boolean, minutes: number) => {
@@ -224,9 +226,15 @@ export default function Settings() {
 			)
 		: 1;
 
-	const setStart = (v: boolean) => {
+	const setStart = async (v: boolean) => {
+		const previous = startup;
 		setStartup(v);
-		persist({ startup: v });
+		try {
+			await invoke("set_autostart", { enabled: v });
+		} catch (error) {
+			setStartup(previous);
+			console.error("Could not update Windows autostart:", error);
+		}
 	};
 	const setArgusStart = (v: boolean) => {
 		setArgusStartup(v);
@@ -612,7 +620,7 @@ export default function Settings() {
 						control={
 							<Toggle
 								on={startup}
-								onChange={() => setStart(!startup)}
+								onChange={() => void setStart(!startup)}
 							/>
 						}
 					/>

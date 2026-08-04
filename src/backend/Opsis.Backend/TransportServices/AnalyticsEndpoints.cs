@@ -238,8 +238,10 @@ public static class AnalyticsEndpoints
             // ~14 days of telemetry ≈ a mature model (retrains have adapted the baselines by then).
             var percentReady = (int)Math.Min(100, Math.Round(daysOfData / 14.0 * 100));
             var confidence = percentReady >= 80 ? "good" : percentReady >= 40 ? "building" : "cold start";
+            // Days counted are calendar days with any telemetry, so this is "days of use left".
+            var daysRemaining = Math.Max(0, 14 - daysOfData);
 
-            return Results.Json(new { percentReady, daysOfData, baselineHours, confidence });
+            return Results.Json(new { percentReady, daysOfData, baselineHours, confidence, daysRemaining });
         });
 
         app.MapGet("/api/analytics/efficiency", async (

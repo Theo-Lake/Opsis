@@ -89,7 +89,10 @@ public static class SchemaEnsurer
                 Error TEXT NULL
             );
             """);
-        Execute(conn, "INSERT OR IGNORE INTO DatabaseOptimizationStates (Id, Status) VALUES (1, 'idle');");
+        // List every NOT NULL column explicitly: on an EF-created table (fresh install) the columns
+        // have no SQL defaults, and OR IGNORE would silently swallow the constraint failure, leaving
+        // no row for DatabaseOptimizationService to load.
+        Execute(conn, "INSERT OR IGNORE INTO DatabaseOptimizationStates (Id, Status, DaysProcessed, RowsDeleted) VALUES (1, 'idle', 0, 0);");
 
         Execute(conn, """
             CREATE TABLE IF NOT EXISTS ArgusActionDaily (
