@@ -32,3 +32,6 @@ __pycache__/
 TODO
 
 docs/TODO
+
+# Node
+node_modules/
