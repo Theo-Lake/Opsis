@@ -6,8 +6,12 @@ import pandas as pd
 # Anchored to this script's folder, not the shell's cwd, so retrain.py (or a direct run from
 # anywhere) always finds the backend DB and writes features.csv next to the other model files.
 _HERE = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(_HERE, "..", "..", "backend", "Opsis.Backend", "opsis.db")
-FEATURES_CSV = os.path.join(_HERE, "features.csv")
+_DATA_DIR = os.environ.get(
+    "OPSIS_DATA_DIR",
+    os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "Opsis"),
+)
+DB_PATH = os.path.join(_DATA_DIR, "opsis.db")
+FEATURES_CSV = os.path.join(_DATA_DIR, "features.csv")
 
 # A gap larger than this between two consecutive readings for the same Pid isn't a real-time
 # trend (it's a sampling gap or a sleep/wake cycle) — deltas across it get discarded, not computed.

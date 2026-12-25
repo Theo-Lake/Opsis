@@ -1,4 +1,5 @@
 using Opsis.Backend.Collectors;
+using Opsis.Backend.Native;
 
 namespace Opsis.Backend.Services;
 
@@ -9,6 +10,7 @@ public class LhmRefreshService : BackgroundService
 {
     private readonly ILogger<LhmRefreshService> _logger;
     private readonly LhmComputer _lhm;
+    private bool? _wasOnBattery;
 
     public LhmRefreshService(ILogger<LhmRefreshService> logger, LhmComputer lhm)
     {
@@ -34,7 +36,16 @@ public class LhmRefreshService : BackgroundService
                 _logger.LogError(e, "LHM sensor refresh failed.");
             }
 
-            try { await Task.Delay(1000, stoppingToken); }
+            var onBattery = NativeMethods.GetSystemPowerStatus(out var powerStatus) &&
+                            powerStatus.ACLineStatus == 0;
+            if (_wasOnBattery != onBattery)
+            {
+                _logger.LogDebug("LHM refresh cadence set to {seconds}s ({powerSource}).",
+                    onBattery ? 10 : 3, onBattery ? "battery" : "AC/unknown");
+                _wasOnBattery = onBattery;
+            }
+
+            try { await Task.Delay(onBattery ? 10000 : 3000, stoppingToken); }
             catch (OperationCanceledException) { break; }
         }
     }

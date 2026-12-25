@@ -6,6 +6,9 @@ import numpy as np
 import joblib
 from sklearn.ensemble import IsolationForest
 
+OUTPUT_DIR = os.environ.get("OPSIS_MODEL_OUTPUT_DIR", "artifacts")
+FEATURES_CSV = os.path.join(OUTPUT_DIR, "features.csv")
+
 # CpuAccel/RamAccel dropped: leadtime.py proved they carry no predictive signal, so in the
 # forest they were pure noise dimensions diluting every split.
 FEATURES = ["CpuZ", "RamZ", "CpuShare", "RamShare",
@@ -17,7 +20,7 @@ RATE_COLS = ["CpuRate", "RamRate", "SystemCpuRate", "SystemRamRate"]
 # A name needs this many rows before its own 1st-percentile iso score is a stable threshold.
 MIN_THR_SAMPLES = 500
 
-df = pd.read_csv("features.csv")
+df = pd.read_csv(FEATURES_CSV)
 df[RATE_COLS] = np.sign(df[RATE_COLS]) * np.log1p(np.abs(df[RATE_COLS]))
 
 # --- forest + thresholds ---
@@ -78,9 +81,10 @@ bundle = {
                "climb_min_z": 2.0},
 }
 
-os.makedirs("artifacts", exist_ok=True)
-joblib.dump(bundle, "artifacts/opsis_detector.joblib")
-print(f"saved artifacts/opsis_detector.joblib  "
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+model_output_path = os.path.join(OUTPUT_DIR, "opsis_detector.joblib")
+joblib.dump(bundle, model_output_path)
+print(f"saved {model_output_path}  "
       f"(threshold={threshold:.3f}, ram_climb={ram_climb_thr:.3f}, "
       f"cpu_climb={cpu_climb_thr:.3f}, programs={len(baselines):,}, "
       f"per-name thresholds={len(name_thresholds):,}, "

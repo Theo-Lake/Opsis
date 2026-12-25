@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
@@ -20,7 +21,7 @@ public class DbStatsService
         { "CpuReadings", "RamReadings", "GpuReadings", "ProcessReadings" };
 
     private record Cache(object Stats, object Trends, DateTime At);
-    private volatile Cache? _cache;
+    private readonly ConcurrentDictionary<int, Cache> _cache = new();
     private int _refreshing;   // 0/1 guard so only one background refresh runs at a time
     private bool _indexed;
 
@@ -35,39 +36,45 @@ public class DbStatsService
         // Serve the cached snapshot instantly; trigger a background refresh if it's stale/missing.
         app.MapGet("/api/db/stats", () =>
         {
-            var snap = Read();
+            var snap = Read(0);
             return snap is null ? Results.StatusCode(503) : Results.Json(snap.Stats);
         });
 
-        app.MapGet("/api/db/trends", () =>
+        app.MapGet("/api/db/trends", (int days = 30, int tzOffsetMinutes = 0) =>
         {
-            var snap = Read();
+            var snap = Read(NormalizeOffset(tzOffsetMinutes));
             return snap is null ? Results.StatusCode(503) : Results.Json(snap.Trends);
         });
     }
 
     // Warm the cache at startup so the first Database-page load is already instant.
-    public void Warm() => Kick();
+    public void Warm() => Kick(0);
 
-    private Cache? Read()
+    public object? ReportSnapshot()
     {
-        var c = _cache;
-        if (c is null || DateTime.UtcNow - c.At >= Ttl) Kick();   // empty or stale -> refresh behind the scenes
+        var snapshot = Read(0);
+        return snapshot is null ? null : new { stats = snapshot.Stats, trends = snapshot.Trends };
+    }
+
+    private Cache? Read(int tzOffsetMinutes)
+    {
+        _cache.TryGetValue(tzOffsetMinutes, out var c);
+        if (c is null || DateTime.UtcNow - c.At >= Ttl) Kick(tzOffsetMinutes);
         return c;
     }
 
-    private void Kick()
+    private void Kick(int tzOffsetMinutes)
     {
         if (Interlocked.CompareExchange(ref _refreshing, 1, 0) != 0) return;   // one at a time
         _ = Task.Run(async () =>
         {
-            try { await RefreshAsync(); }
+            try { await RefreshAsync(tzOffsetMinutes); }
             catch (Exception e) { _logger.LogError(e, "DB stats refresh failed"); }
             finally { Interlocked.Exchange(ref _refreshing, 0); }
         });
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(int tzOffsetMinutes)
     {
         await using var db = await _factory.CreateDbContextAsync();
         await EnsureIndexesAsync(db);
@@ -105,7 +112,7 @@ public class DbStatsService
         // Trends: cumulative records (exact) + storage (estimated) per day, last 60 days.
         var perDay = new Dictionary<string, long>();
         foreach (var name in TableNames)
-            foreach (var (day, count) in await CountByDayAsync(db, name))
+            foreach (var (day, count) in await CountByDayAsync(db, name, tzOffsetMinutes))
                 perDay[day] = perDay.GetValueOrDefault(day) + count;
 
         var bytesPerRow = total > 0 ? (double)sizeBytes / total : 0;
@@ -127,7 +134,7 @@ public class DbStatsService
             return new { date = FormatDay(p.day), value = Math.Round(mb, 1), label = FormatMb(mb) };
         }).ToList();
 
-        _cache = new Cache(stats, new { records, storage }, DateTime.UtcNow);
+        _cache[tzOffsetMinutes] = new Cache(stats, new { records, storage }, DateTime.UtcNow);
     }
 
     // ── queries ──────────────────────────────────────────────────────
@@ -175,11 +182,16 @@ public class DbStatsService
         return pageCount * pageSize;
     }
 
-    private static async Task<List<(string day, long count)>> CountByDayAsync(OpsisDbContext db, string table)
+    private static async Task<List<(string day, long count)>> CountByDayAsync(
+        OpsisDbContext db, string table, int tzOffsetMinutes)
     {
         var conn = await OpenAsync(db);
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = $"SELECT date(Timestamp) d, COUNT(*) c FROM {table} GROUP BY d";
+        cmd.CommandText = $"SELECT date(Timestamp, $shift) d, COUNT(*) c FROM {table} GROUP BY d";
+        var shift = cmd.CreateParameter();
+        shift.ParameterName = "$shift";
+        shift.Value = $"{-tzOffsetMinutes} minutes";
+        cmd.Parameters.Add(shift);
         using var reader = await cmd.ExecuteReaderAsync();
         var list = new List<(string, long)>();
         while (await reader.ReadAsync())
@@ -189,6 +201,8 @@ public class DbStatsService
         }
         return list;
     }
+
+    private static int NormalizeOffset(int offsetMinutes) => Math.Clamp(offsetMinutes, -840, 840);
 
     private static async Task<DbConnection> OpenAsync(OpsisDbContext db)
     {

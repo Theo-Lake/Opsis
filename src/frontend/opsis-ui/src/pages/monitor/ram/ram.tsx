@@ -102,6 +102,7 @@ export default function RAM() {
 									? "#f59e0b"
 									: "#22c55e"
 						}
+						loading={!ram}
 					/>
 					<StatCard
 						title={t("monitor.ram.average")}
@@ -110,12 +111,14 @@ export default function RAM() {
 						}
 						subtitle={avg1hr != null ? "last hour" : undefined}
 						color="#cbd5e1"
+						loading={!stats}
 					/>
 					<StatCard
 						title={t("monitor.ram.peak")}
 						value={peak != null ? `${peak.toFixed(0)}%` : undefined}
 						subtitle={formatPeakTime(stats?.peakTimestamp)}
 						color="#f59e0b"
+						loading={!stats}
 					/>
 					<PageFileCard
 						usedGb={ram?.pageFileUsedGb}
@@ -127,7 +130,7 @@ export default function RAM() {
 
 				{/* Main row — memory ring card + consumers */}
 				<div className="ram-columns">
-					<div className="ram-pressure-card">
+					<div className="ram-pressure-card chart-card">
 						<div className="ram-pressure-top">
 							<MemoryRing
 								pct={usagePct}

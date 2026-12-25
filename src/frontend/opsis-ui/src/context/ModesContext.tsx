@@ -29,8 +29,10 @@ type ModesCtx = {
 	activate: (mode: Mode | null) => void;            // switch mode (or Off); pushes to backend
 	priorities: ProcessOption[];                      // effective list (mode-driven or manual)
 	setManualPriorities: (list: ProcessOption[]) => void; // edit the manual list (Off only)
-	exclusions: ProcessOption[];
-	setExclusions: (list: ProcessOption[]) => void;
+	globalExclusions: ProcessOption[];
+	setGlobalExclusions: (list: ProcessOption[]) => void;
+	activeModeExclusions: ProcessOption[];
+	effectiveExclusions: ProcessOption[];
 };
 
 const ModesContext = createContext<ModesCtx>({
@@ -40,19 +42,23 @@ const ModesContext = createContext<ModesCtx>({
 	activate: () => {},
 	priorities: [],
 	setManualPriorities: () => {},
-	exclusions: [],
-	setExclusions: () => {},
+	globalExclusions: [],
+	setGlobalExclusions: () => {},
+	activeModeExclusions: [],
+	effectiveExclusions: [],
 });
 
 // Invoke a hub method, retrying until the connection is up - on app start (or a backend restart)
 // the socket may not be connected yet, and a swallowed failure would leave the backend without
 // the user's config. Returns a cancel function so a newer list supersedes an in-flight loop.
-function pushUntilSent(method: string, names: string[]) {
+type PolicyTargetPayload = { name: string; kind: "app" | "process" };
+
+function pushUntilSent(method: string, targets: PolicyTargetPayload[]) {
 	let cancelled = false;
 	(async () => {
 		while (!cancelled) {
 			try {
-				await connection.invoke(method, names);
+				await connection.invoke(method, targets);
 				return;
 			} catch {
 				await new Promise((r) => setTimeout(r, 2000));
@@ -73,11 +79,33 @@ function load<T>(key: string, fallback: T): T {
 	}
 }
 
+function normalizeOption(value: any): ProcessOption | null {
+	if (!value || typeof value.name !== "string" || !value.name.trim()) return null;
+	return {
+		...value,
+		pid: typeof value.pid === "number" ? value.pid : 0,
+		name: value.name,
+		kind: value.kind === "app" ? "app" : "process",
+	};
+}
+
+function normalizeOptions(value: unknown): ProcessOption[] {
+	if (!Array.isArray(value)) return [];
+	return value.map(normalizeOption).filter((option): option is ProcessOption => option !== null);
+}
+
+function normalizeModes(value: unknown): Mode[] {
+	if (!Array.isArray(value)) return [];
+	return value.flatMap((mode: any) => mode && typeof mode.id === "string"
+		? [{ ...mode, apps: normalizeOptions(mode.apps), exclusions: normalizeOptions(mode.exclusions) } as Mode]
+		: []);
+}
+
 export function ModesProvider({ children }: { children: ReactNode }) {
-	const [modes, setModesState] = useState<Mode[]>(() => load(MODES_KEY, []));
-	const [manualPriorities, setManualState] = useState<ProcessOption[]>(() => load(MANUAL_KEY, []));
+	const [modes, setModesState] = useState<Mode[]>(() => normalizeModes(load(MODES_KEY, [])));
+	const [manualPriorities, setManualState] = useState<ProcessOption[]>(() => normalizeOptions(load(MANUAL_KEY, [])));
 	const [activeId, setActiveId] = useState<string | null>(() => load(ACTIVE_KEY, null));
-	const [exclusions, setExclusionsState] = useState<ProcessOption[]>(() => load(EXCL_KEY, []));
+	const [globalExclusions, setGlobalExclusionsState] = useState<ProcessOption[]>(() => normalizeOptions(load(EXCL_KEY, [])));
 
 	// Derived, not stored: a mode is deleted/edited by id, so resolving it each render keeps the
 	// active mode in sync automatically (an edit to the active mode re-pushes below).
@@ -91,29 +119,43 @@ export function ModesProvider({ children }: { children: ReactNode }) {
 		() => (activeMode ? activeMode.apps.slice(0, MAX_PRIORITIES) : manualPriorities),
 		[activeMode, manualPriorities],
 	);
+	const activeModeExclusions = useMemo(
+		() => activeMode?.exclusions ?? [],
+		[activeMode],
+	);
+	const effectiveExclusions = useMemo(() => {
+		const merged = new Map<string, ProcessOption>();
+		for (const target of globalExclusions)
+			merged.set(`${target.kind}:${target.name.toLowerCase()}`, target);
+		for (const target of activeModeExclusions) {
+			const key = `${target.kind}:${target.name.toLowerCase()}`;
+			if (!merged.has(key)) merged.set(key, target);
+		}
+		return [...merged.values()];
+	}, [globalExclusions, activeModeExclusions]);
 
 	// Single backend push point. Fires on every effective-list change - manual edit, mode switch,
 	// or an edit to the active mode. The engine matches by name (PIDs churn) and boosts by rank
 	// (order matters: index 0 = rank 1). Effect cleanup cancels a superseded retry loop.
 	useEffect(
-		() => pushUntilSent("SetPriorities", priorities.map((p) => p.name)),
+		() => pushUntilSent("SetPriorities", priorities.map(({ name, kind }) => ({ name, kind }))),
 		[priorities],
 	);
 	useEffect(
-		() => pushUntilSent("SetExclusions", exclusions.map((p) => p.name)),
-		[exclusions],
+		() => pushUntilSent("SetExclusions", effectiveExclusions.map(({ name, kind }) => ({ name, kind }))),
+		[effectiveExclusions],
 	);
 
 	// A reconnect means the backend may have restarted and lost its in-memory config - re-push
 	// both lists. Registered once; refs carry the latest values into the callback.
 	const prioritiesRef = useRef(priorities);
-	const exclusionsRef = useRef(exclusions);
+	const exclusionsRef = useRef(effectiveExclusions);
 	prioritiesRef.current = priorities;
-	exclusionsRef.current = exclusions;
+	exclusionsRef.current = effectiveExclusions;
 	useEffect(() => {
 		connection.onreconnected(() => {
-			pushUntilSent("SetPriorities", prioritiesRef.current.map((p) => p.name));
-			pushUntilSent("SetExclusions", exclusionsRef.current.map((p) => p.name));
+			pushUntilSent("SetPriorities", prioritiesRef.current.map(({ name, kind }) => ({ name, kind })));
+			pushUntilSent("SetExclusions", exclusionsRef.current.map(({ name, kind }) => ({ name, kind })));
 		});
 	}, []);
 
@@ -131,8 +173,8 @@ export function ModesProvider({ children }: { children: ReactNode }) {
 		} catch {}
 	};
 
-	const setExclusions = (list: ProcessOption[]) => {
-		setExclusionsState(list);
+	const setGlobalExclusions = (list: ProcessOption[]) => {
+		setGlobalExclusionsState(list);
 		try {
 			localStorage.setItem(EXCL_KEY, JSON.stringify(list));
 		} catch {}
@@ -155,8 +197,10 @@ export function ModesProvider({ children }: { children: ReactNode }) {
 				activate,
 				priorities,
 				setManualPriorities,
-				exclusions,
-				setExclusions,
+				globalExclusions,
+				setGlobalExclusions,
+				activeModeExclusions,
+				effectiveExclusions,
 			}}
 		>
 			{children}

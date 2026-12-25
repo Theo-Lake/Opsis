@@ -17,13 +17,13 @@ const MonitoringContext = createContext<{
     toggle: () => void;
     activity: SystemActivity;
     storageEnabled: boolean;
-    setStorageEnabled: (enabled: boolean) => void;
+    setStorageEnabled: (enabled: boolean) => Promise<void>;
 }>({
     paused: false,
     toggle: () => {},
     activity: "idle",
     storageEnabled: true,
-    setStorageEnabled: () => {},
+    setStorageEnabled: async () => {},
 });
 
 export function MonitoringProvider({ children }: { children: ReactNode }) {
@@ -71,13 +71,16 @@ export function MonitoringProvider({ children }: { children: ReactNode }) {
             .catch((err) => console.error("Monitoring toggle failed:", err));
     };
 
-    const setStorageEnabled = (enabled: boolean) => {
+    const setStorageEnabled = async (enabled: boolean) => {
         const previous = storageEnabled;
         setStorageEnabledState(enabled);
-        connection.invoke("SetDbStorageEnabled", enabled).catch((err) => {
+        try {
+            await connection.invoke("SetDbStorageEnabled", enabled);
+        } catch (err) {
             setStorageEnabledState(previous);
             console.error("Database storage toggle failed:", err);
-        });
+            throw err;
+        }
     };
 
     return (

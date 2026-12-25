@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useArgusScatter, type ScatterPoint } from "../../../hooks/useArgus";
+import { useArgusScatter, useArgusSettings, type ScatterPoint } from "../../../hooks/useArgus";
 import "./IsolationForest.css";
 import i18n from "../../../i18n";
 
@@ -21,6 +21,7 @@ const PARTITIONS = [18, 30, 41, 52, 63, 74, 85];
 
 export default function IsolationForest() {
 	const data = useArgusScatter();
+	const { argusEnabled } = useArgusSettings();
 	const [hover, setHover] = useState<{ p: ScatterPoint; left: number; top: number } | null>(null);
 	// pid -> last time each anomaly was flagged (+ where it sat). Lets a point stay lit for
 	// ANOMALY_LINGER_MS after Argus stops flagging it, instead of blinking out next tick.
@@ -49,12 +50,15 @@ export default function IsolationForest() {
 		return () => clearInterval(id);
 	}, []);
 
+	// Two very different empty states: Argus off is the user's own doing, while Argus on with no
+	// frames means the first scoring pass hasn't landed yet. Showing "turn it on" for both made a
+	// warming-up chart look broken.
 	if (!data || data.points.length === 0) {
 		return (
-			<div className="iforest">
+			<div className="iforest chart-card">
 				<Header trees={data?.trees ?? 300} watched={0} found={0} />
 				<div className="iforest-plot empty">
-					<span>{i18n.t("argus.notScoring")}</span>
+					<span>{i18n.t(argusEnabled ? "argus.warmingUp" : "argus.notScoring")}</span>
 				</div>
 			</div>
 		);
@@ -73,7 +77,7 @@ export default function IsolationForest() {
 	);
 
 	return (
-		<div className="iforest">
+		<div className="iforest chart-card">
 			<Header trees={data.trees} watched={data.watched} found={data.found} />
 
 			<div className="iforest-plot">

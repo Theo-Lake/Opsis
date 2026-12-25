@@ -40,7 +40,7 @@ export default function ActionBreakdown({
 		: [];
 
 	return (
-		<div className="brk-card">
+		<div className="brk-card chart-card">
 			<span className="brk-title">{title}</span>
 
 			<div className="brk-body">

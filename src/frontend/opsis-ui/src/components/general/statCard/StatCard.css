@@ -1,4 +1,5 @@
 .stat-card {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	background: #0d1120;

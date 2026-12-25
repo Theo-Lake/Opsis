@@ -28,7 +28,7 @@ const RiskGauge: React.FC<RiskGaugeProps> = ({
 	const offset = circumference - ((percentage ?? 0) / 100) * circumference;
 
 	return (
-		<div className="gauge-card">
+		<div className="gauge-card chart-card">
 			<span className="gauge-label">{t("risk.current")}</span>
 			{loading ? <LoadingWheel compact /> : <>
 

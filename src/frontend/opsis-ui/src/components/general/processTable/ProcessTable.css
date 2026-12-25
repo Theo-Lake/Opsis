@@ -6,6 +6,93 @@
 	flex-shrink: 0;
 }
 
+.process-table-filters {
+	padding: 10px 12px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.process-filters {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.process-filter-sep {
+	width: 1px;
+	height: 20px;
+	background: rgba(255, 255, 255, 0.1);
+	margin: 0 4px;
+	flex-shrink: 0;
+}
+
+.process-filter-extra {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-left: auto;
+}
+
+.process-chip.chip-group.active {
+	border-color: rgba(139, 92, 246, 0.5);
+	background: rgba(139, 92, 246, 0.12);
+	color: #a78bfa;
+}
+
+.process-chip {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 11px;
+	border-radius: 8px;
+	border: 1px solid rgba(255, 255, 255, 0.08);
+	background: rgba(255, 255, 255, 0.04);
+	font-family: 'Poppins', sans-serif;
+	font-size: 12px;
+	font-weight: 500;
+	color: rgba(255, 255, 255, 0.45);
+	cursor: pointer;
+	transition: background 0.12s, border-color 0.12s, color 0.12s;
+	white-space: nowrap;
+}
+
+.process-chip:hover {
+	background: rgba(255, 255, 255, 0.08);
+	color: rgba(255, 255, 255, 0.7);
+}
+
+.process-chip.active.chip-suspicious {
+	border-color: rgba(239, 68, 68, 0.5);
+	background: rgba(239, 68, 68, 0.1);
+	color: #ef4444;
+}
+
+.process-chip.active.chip-unsigned {
+	border-color: rgba(245, 158, 11, 0.45);
+	background: rgba(245, 158, 11, 0.1);
+	color: #f59e0b;
+}
+
+.process-chip.active.chip-noparent {
+	border-color: rgba(59, 130, 246, 0.45);
+	background: rgba(59, 130, 246, 0.1);
+	color: #7aa9ff;
+}
+
+.process-chip-count {
+	background: rgba(255, 255, 255, 0.12);
+	border-radius: 4px;
+	padding: 1px 5px;
+	font-size: 10px;
+	font-weight: 700;
+	line-height: 1.4;
+}
+
+.process-chip.active .process-chip-count {
+	background: rgba(255, 255, 255, 0.18);
+	color: rgba(255, 255, 255, 0.9);
+}
+
 .process-table-header {
 	display: grid;
 	grid-template-columns: 2fr 0.7fr 1.4fr 0.9fr 1.3fr 1fr;
@@ -64,6 +151,28 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.process-kind-chip {
+	flex-shrink: 0;
+	padding: 1px 5px;
+	border-radius: 999px;
+	font-size: 8px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.process-kind-chip.app {
+	color: #d8b4fe;
+	background: rgba(168, 85, 247, 0.14);
+	border: 1px solid rgba(192, 132, 252, 0.38);
+}
+
+.process-kind-chip.process {
+	color: rgba(255, 255, 255, 0.42);
+	background: rgba(255, 255, 255, 0.04);
+	border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .process-pin {

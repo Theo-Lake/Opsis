@@ -1,6 +1,7 @@
 import { useState } from "react";
 import "./HistoryChart.css";
 import i18n from "../../../i18n";
+import { useElementWidth } from "../../../hooks/useElementWidth";
 
 export interface HistoryPoint {
 	label: string; // x-axis label, e.g. "Jun 30"
@@ -61,8 +62,7 @@ export default function HistoryChart({
 		onRangeChange?.(next);
 	};
 
-	const width = 520;
-	const height = 140;
+	const { ref: chartRef, width, height } = useElementWidth<HTMLDivElement>(520, 140);
 	const padTop = 12;
 	const padBottom = 10;
 	const hasData = data.length >= 1;
@@ -88,11 +88,9 @@ export default function HistoryChart({
 
 	return (
 		<div
-			className="hist-card"
-			style={{ "--hist-color": color } as React.CSSProperties}
+			className="hist-card chart-card"
+			style={{ "--card-accent": color, "--hist-color": color } as React.CSSProperties}
 		>
-			<div className="hist-glow" />
-
 			<div className="hist-header">
 				<div className="hist-titles">
 					<span className="hist-title">{title}</span>
@@ -121,7 +119,7 @@ export default function HistoryChart({
 				)}
 			</div>
 
-			<div className="hist-chart">
+			<div className="hist-chart" ref={chartRef}>
 				{hasData ? (
 					<svg
 						viewBox={`0 0 ${width} ${height}`}

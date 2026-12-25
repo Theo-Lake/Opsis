@@ -10,4 +10,8 @@ public sealed class ArgusActionDaily
     public double RamFreedMb { get; set; }
     public double CpuSecondsSaved { get; set; }
     public long PredictedCount { get; set; }
+    public long DeniedCount { get; set; }
+    public long UserDeniedCount { get; set; }
+    public long ExpiredCount { get; set; }
+    public long PolicyDeniedCount { get; set; }
 }

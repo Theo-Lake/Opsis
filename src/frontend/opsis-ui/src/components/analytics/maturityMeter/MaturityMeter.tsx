@@ -6,6 +6,7 @@ interface MaturityMeterProps {
 	daysOfData?: number; // days of telemetry collected
 	baselineHours?: number; // hours of Argus-OFF baseline captured
 	confidence?: string; // e.g. "building", "good"
+	daysRemaining?: number; // days of use left until mature; 0 = already there
 	compact?: boolean; // slim variant for the Argus page note
 }
 
@@ -17,12 +18,20 @@ export default function MaturityMeter({
 	daysOfData,
 	baselineHours,
 	confidence,
+	daysRemaining,
 	compact = false,
 }: MaturityMeterProps) {
 	const hasData = percentReady !== undefined;
+	// "~5 days of use to go" / "fully matured". Days are calendar days that saw telemetry, so
+	// this is remaining days of USE, not wall-clock time - hence the approximation marker.
+	const eta = daysRemaining === undefined
+		? null
+		: daysRemaining <= 0
+			? i18n.t("analytics.matured")
+			: i18n.t("analytics.daysToGo", { count: daysRemaining });
 
 	return (
-		<div className={`mat-card${compact ? " compact" : ""}`}>
+		<div data-tutorial="model-maturity" className={`mat-card chart-card${compact ? " compact" : ""}`}>
 			<div className="mat-head">
 				<span className="mat-label">{i18n.t("analytics.maturity")}</span>
 				<span className={`mat-pct${hasData ? "" : " nodata"}`}>
@@ -36,6 +45,8 @@ export default function MaturityMeter({
 					style={{ width: hasData ? `${percentReady}%` : "0%" }}
 				/>
 			</div>
+
+			{eta && <span className="mat-eta">{eta}</span>}
 
 			{!compact && (
 				<div className="mat-meta">

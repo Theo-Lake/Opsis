@@ -90,6 +90,12 @@
 	padding: 0 40px;
 }
 
+@media (min-width: 1600px) {
+	.iforest-plot {
+		height: 400px;
+	}
+}
+
 .iforest-partition {
 	position: absolute;
 	left: 4%;

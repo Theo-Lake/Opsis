@@ -51,7 +51,9 @@ export default function TopBar({ title, paused, activity, onToggle }: TopBarProp
 		return () => { if (agoRef.current) clearInterval(agoRef.current); };
 	}, [lastUpdated]);
 
-	const agoLabel = agoSec === 0
+	// Telemetry normally arrives once per second. Keep that healthy 0-1s window stable instead
+	// of flashing "1s" immediately before every payload resets the label to "just now".
+	const agoLabel = agoSec <= 1
 		? t("shell.status.justNow")
 		: agoSec < 60
 			? t("shell.status.secondsAgo", { count: agoSec })
@@ -74,6 +76,7 @@ export default function TopBar({ title, paused, activity, onToggle }: TopBarProp
 				</div>
 
 				<button
+					data-tutorial="pause-button"
 					className={`pause-btn${paused ? " resume" : ""}`}
 					onClick={onToggle}
 					disabled={busy}

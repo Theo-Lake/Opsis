@@ -11,34 +11,51 @@ public sealed class DatabaseOptimizationService : BackgroundService
     private const int RawAnomalyRetentionDays = 90;
     private readonly IDbContextFactory<OpsisDbContext> _factory;
     private readonly ILogger<DatabaseOptimizationService> _logger;
-    private readonly SystemActivityService _activity;
-    private readonly Channel<bool> _requests = Channel.CreateBounded<bool>(1);
+    private readonly SystemOperationCoordinator _operations;
+    private readonly Channel<IAsyncDisposable> _requests = Channel.CreateBounded<IAsyncDisposable>(1);
     private int _queuedOrRunning;
 
     public DatabaseOptimizationService(
         IDbContextFactory<OpsisDbContext> factory,
         ILogger<DatabaseOptimizationService> logger,
-        SystemActivityService activity)
+        SystemOperationCoordinator operations)
     {
         _factory = factory;
         _logger = logger;
-        _activity = activity;
+        _operations = operations;
     }
 
     public async Task<bool> QueueAsync(CancellationToken cancellationToken)
     {
         if (Interlocked.CompareExchange(ref _queuedOrRunning, 1, 0) != 0) return false;
 
+        IAsyncDisposable? operation = null;
         try
         {
+            // Reserve the global exclusive slot before accepting the job. This makes optimize and
+            // delete mutually exclusive even for direct/stale clients, rather than quietly queueing
+            // optimization behind an in-progress database deletion.
+            operation = await _operations.TryAcquireAsync(
+                SystemActivity.OptimizingDatabase, cancellationToken);
+            if (operation is null)
+            {
+                Interlocked.Exchange(ref _queuedOrRunning, 0);
+                return false;
+            }
+
             await SetStateAsync("queued", null, resetCounters: true, cancellationToken);
-            await _requests.Writer.WriteAsync(true, cancellationToken);
+            await _requests.Writer.WriteAsync(operation, cancellationToken);
+            operation = null; // ownership moved to the background worker
             return true;
         }
         catch
         {
             Interlocked.Exchange(ref _queuedOrRunning, 0);
             throw;
+        }
+        finally
+        {
+            if (operation is not null) await operation.DisposeAsync();
         }
     }
 
@@ -65,10 +82,9 @@ public sealed class DatabaseOptimizationService : BackgroundService
     {
         await RecoverInterruptedJobAsync(stoppingToken);
 
-        await foreach (var _ in _requests.Reader.ReadAllAsync(stoppingToken))
+        await foreach (var operation in _requests.Reader.ReadAllAsync(stoppingToken))
         {
-            // Pause the monitoring loop while we roll up + VACUUM, then release it.
-            await _activity.SetAsync(SystemActivity.OptimizingDatabase);
+            await using var operationLease = operation;
             try
             {
                 await OptimizeAsync(stoppingToken);
@@ -85,7 +101,6 @@ public sealed class DatabaseOptimizationService : BackgroundService
             finally
             {
                 Interlocked.Exchange(ref _queuedOrRunning, 0);
-                await _activity.SetAsync(SystemActivity.Idle);
             }
         }
     }
@@ -100,7 +115,18 @@ public sealed class DatabaseOptimizationService : BackgroundService
         if (status is not ("queued" or "running")) return;
 
         Interlocked.Exchange(ref _queuedOrRunning, 1);
-        await _requests.Writer.WriteAsync(true, cancellationToken);
+        var operation = await _operations.AcquireAsync(
+            SystemActivity.OptimizingDatabase, cancellationToken);
+        try
+        {
+            await _requests.Writer.WriteAsync(operation, cancellationToken);
+        }
+        catch
+        {
+            await operation.DisposeAsync();
+            Interlocked.Exchange(ref _queuedOrRunning, 0);
+            throw;
+        }
         _logger.LogInformation("Resuming interrupted database optimization");
     }
 

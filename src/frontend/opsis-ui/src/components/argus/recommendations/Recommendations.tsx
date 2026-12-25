@@ -69,7 +69,7 @@ function parseReason(reason: string): { app: string; what: string } {
 export default function Recommendations() {
 	const safeMode = useSafeMode();
 	const { pending, respond } = useArgusConfirmations();
-	const metrics = useArgusMetrics();
+	const { data: metrics } = useArgusMetrics();
 
 	const count = pending.length;
 	const badge = count > 0

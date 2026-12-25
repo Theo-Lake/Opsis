@@ -25,6 +25,13 @@
 	flex-wrap: wrap;
 }
 
+/* Section title + the fetch-freshness indicator sit together on the left. */
+.database-page .db-header-left {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
 /* Storage control - Argus-engine styled: status text + a glowing round button. */
 .database-page .db-storage {
 	display: flex;

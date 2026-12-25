@@ -1,15 +1,16 @@
 import AppLayout from "../../../components/layout/appLayout/AppLayout";
 import StatCard from "../../../components/general/statCard/StatCard";
+import DataFreshness from "../../../components/general/dataFreshness/DataFreshness";
 import "./database.css";
 import TGraph from "../../../components/database/dTrendsGraph/Tgraph";
 import DataShares from "../../../components/database/dataShares/DataShares";
 import DbTable, { type DbColumn } from "../../../components/database/dbTable/dbTable";
-import { useDbStats, useTableRows, useDbTrends } from "../../../hooks/useDatabase";
+import { useDatabaseMaintenance, useDbStats, useTableRows, useDbTrends } from "../../../hooks/useDatabase";
 import { useArgusSettings } from "../../../hooks/useArgus";
 import { useTelemetry } from "../../../context/TelemetryContext";
 import ConfirmDialog from "../../../components/general/confirmDialog/ConfirmDialog";
 import { Database as DatabaseIcon, Lock } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMonitoring } from "../../../context/MonitoringContext";
 
@@ -102,19 +103,31 @@ export default function Database() {
 	const [activeTable, setActiveTable] = useState("CpuReadings");
 	// Backend-owned: turning this off skips telemetry writes only. Collection, live telemetry,
 	// Argus scoring, and process policy continue normally.
-	const { storageEnabled: storing, setStorageEnabled } = useMonitoring();
+	const { paused, storageEnabled: storing, setStorageEnabled } = useMonitoring();
 	const [showStorageOff, setShowStorageOff] = useState(false);
 	const { argusEnabled } = useArgusSettings();
 	const { status } = useTelemetry();
 	// Blue while storing (Argus on or off); red only when the backend is unreachable; grey when off.
-	const storageState = !storing
+	const storageActive = storing && !paused;
+	const argusActive = argusEnabled && !paused;
+	const storageState = !storageActive
 		? "off"
 		: status !== "connected"
 			? "no-signal"
 			: "on";
-	const stats = useDbStats();
+	const { stats, refreshing: statsRefreshing, lastUpdated: statsLastUpdated, refetch: refetchStats } = useDbStats();
+	const { optimization } = useDatabaseMaintenance();
+	const refreshedCompletion = useRef<string | null>(null);
 	const trends = useDbTrends(30);
 	const rows = useTableRows(activeTable, 100);
+
+	useEffect(() => {
+		if (optimization?.status !== "completed") return;
+		const completion = optimization.completedAt ?? "completed";
+		if (refreshedCompletion.current === completion) return;
+		refreshedCompletion.current = completion;
+		refetchStats();
+	}, [optimization?.status, optimization?.completedAt, refetchStats]);
 
 	const statByName = new Map((stats?.tables ?? []).map((t) => [t.name, t]));
 
@@ -144,7 +157,10 @@ export default function Database() {
 		<AppLayout title="Database">
 			<div className="database-page">
 				<div className="db-header">
-					<span className="db-section-title">{t("database.overview")}</span>
+					<div className="db-header-left">
+						<span className="db-section-title">{t("common.overview")}</span>
+						<DataFreshness refreshing={statsRefreshing} lastUpdated={statsLastUpdated} />
+					</div>
 
 					<div className={`db-storage ${storageState}`}>
 						<div className="db-store-text">
@@ -164,25 +180,29 @@ export default function Database() {
 												argusEnabled ? "" : "db-argus-off"
 											}
 										>
-											Argus {argusEnabled ? t("database.on") : t("database.off")}
+											Argus {argusActive ? t("database.on") : t("database.off")}
 										</span>
 									</>
 								)}
 							</span>
 						</div>
 						<button
+							data-tutorial="database-storage"
 							className="db-store-btn"
-							onClick={() =>
-								storing ? setShowStorageOff(true) : setStorageEnabled(true)
-							}
-							disabled={storageState === "no-signal"}
+								onClick={() => {
+									if (storageActive) setShowStorageOff(true);
+									else void setStorageEnabled(true).then(refetchStats).catch(() => {});
+								}}
+							disabled={paused || storageState === "no-signal"}
 							title={
-								storing
+								paused
+									? t("shell.pauseBanner")
+									: storageActive
 									? t("database.turnOffTitle")
 									: t("database.turnOnTitle")
 							}
 						>
-							{storing ? (
+							{storageActive ? (
 								<DatabaseIcon size={18} strokeWidth={2} />
 							) : (
 								<Lock size={17} strokeWidth={2.2} />
@@ -196,21 +216,25 @@ export default function Database() {
 						title={t("database.stats.total")}
 						value={stats ? formatCount(stats.totalRecords) : undefined}
 						color="#3b82f6"
+						loading={statsRefreshing}
 					/>
 					<StatCard
 						title={t("database.stats.lastHourRows")}
 						value={stats ? formatCount(stats.rowsLastHour) : undefined}
 						color="#2dd36f"
+						loading={statsRefreshing}
 					/>
 					<StatCard
 						title={t("database.stats.lastHourStorage")}
 						value={stats ? formatBytes(stats.storageLastHourBytes) : undefined}
 						color="#a855f7"
+						loading={statsRefreshing}
 					/>
 					<StatCard
 						title={t("database.stats.size")}
 						value={stats ? formatBytes(stats.sizeBytes) : undefined}
 						color="#2dd4bf"
+						loading={statsRefreshing}
 					/>
 				</div>
 
@@ -250,7 +274,7 @@ export default function Database() {
 					confirmLabel={t("database.dialog.confirm")}
 					onConfirm={() => {
 						setShowStorageOff(false);
-						setStorageEnabled(false);
+						void setStorageEnabled(false).then(refetchStats).catch(() => {});
 					}}
 					onCancel={() => setShowStorageOff(false)}
 				/>

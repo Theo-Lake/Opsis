@@ -34,7 +34,7 @@ export default function RamAreaChart({
 	].map((v) => Math.round(v * 10) / 10);
 
 	return (
-		<div className="ram-area-chart">
+		<div className="ram-area-chart chart-card">
 			<div className="ram-area-chart-header">
 				<span className="ram-area-chart-title">{i18n.t("monitor.ram.memoryUsage")}</span>
 			</div>

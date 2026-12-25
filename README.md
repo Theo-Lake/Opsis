@@ -48,7 +48,7 @@ Argus is the anomaly-detection engine. It has three parts:
 
 The key idea is that a program is compared with **its own** normal. A browser using 1 GB of RAM is ordinary, while Notepad using 1 GB is not.
 
-More detail is in [src/ml/mlDOC.md](src/ml/mlDOC.md).
+New and recently used apps get extra protection from being suspended. More detail is in [docs/argus.md](docs/argus.md).
 
 ## Architecture
 
@@ -102,8 +102,6 @@ python model/use/run.py
 
 ```powershell
 cd src/backend/Opsis.Backend
-dotnet tool install --global dotnet-ef --version 8.*   # first run only
-dotnet ef database update                              # first run only: creates opsis.db
 dotnet run
 ```
 
@@ -115,9 +113,20 @@ npm install
 npm run tauri dev
 ```
 
+### Building the installer
+
+`scripts/build-alpha.ps1` packages all three parts into one Windows installer. See the [alpha build guide](docs/Alpha-Build.md).
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Development guide](docs/development.md)
+- [Argus model and policy](docs/argus.md)
+- [Testing guide](docs/testing.md)
+
 ## Limitations
 
-- There is no single installer: the three parts are started separately.
+- The installer is an alpha build and is not code-signed.
 - Disk and network monitoring are not implemented.
 - Some GPU and CPU power, voltage and clock readings are unavailable.
 - There are no automated tests yet.

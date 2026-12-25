@@ -1,0 +1,4 @@
+[data-hidden] *,
+.app-hidden * {
+  animation-play-state: paused !important;
+}

@@ -6,6 +6,7 @@ public interface ICpuCollector
     float GetUsage();
     float[] GetPerCoreUsage();
     float GetTemperature();
+    string GetTemperatureSource();
     float[] GetClockSpeedPerCore();
     float GetVoltage();
     float GetPowerDraw();

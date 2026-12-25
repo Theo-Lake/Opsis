@@ -25,3 +25,10 @@
 	font-size: 13px;
 	color: rgba(255, 255, 255, 0.2);
 }
+
+@media (min-width: 1600px) {
+	.ram-area-chart,
+	.ram-area-chart-nodata {
+		height: 280px;
+	}
+}

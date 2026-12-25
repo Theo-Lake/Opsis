@@ -24,6 +24,17 @@
 	color: rgba(255, 255, 255, 0.3);
 }
 
+.resource-chart-plot {
+	height: 200px;
+	min-height: 0;
+}
+
+@media (min-width: 1600px) {
+	.resource-chart-plot {
+		height: 280px;
+	}
+}
+
 .resource-chart-legend {
 	display: flex;
 	align-items: center;

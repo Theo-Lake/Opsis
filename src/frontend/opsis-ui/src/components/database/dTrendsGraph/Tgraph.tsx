@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from "react";
 import "./Tgraph.css";
 import { useTranslation } from "react-i18next";
+import { useElementWidth } from "../../../hooks/useElementWidth";
 
 // ─── Types ─────────────────────────────────────────────────────────
 
@@ -103,6 +104,8 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 }) => {
 	const { t } = useTranslation();
 	const { title, color, glowColor, unit, data } = config;
+	const { ref: chartRef, width, height: chartHeight } =
+		useElementWidth<SVGSVGElement>(500, 160);
 
 	const slicedData = useMemo(() => {
 		if (timeRange === "1W") return data.slice(-7);
@@ -111,12 +114,12 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 	}, [data, timeRange]);
 
 	const points = useMemo(
-		() => normalizePoints(slicedData, 500, 140, 16),
-		[slicedData],
+		() => normalizePoints(slicedData, width, chartHeight, 16),
+		[slicedData, width],
 	);
 
-	const areaPath = useMemo(() => buildAreaPath(points, 140), [points]);
-	const linePath = useMemo(() => buildLinePath(points), [points]);
+	const areaPath = useMemo(() => buildAreaPath(points, chartHeight), [points, width]);
+	const linePath = useMemo(() => buildLinePath(points), [points, width]);
 
 	const maxPoint = useMemo(
 		() => points.reduce((a, b) => (a.value > b.value ? a : b), points[0]),
@@ -136,11 +139,9 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 
 	return (
 		<div
-			className="trend-card"
-			style={{ "--trend-color": color } as React.CSSProperties}
+			className="trend-card chart-card"
+			style={{ "--card-accent": color, "--trend-color": color } as React.CSSProperties}
 		>
-			<div className="trend-card__glow" />
-
 			<div className="trend-card__header">
 				<h3 className="trend-card__title">{title}</h3>
 				<div className="trend-tabs">
@@ -170,7 +171,7 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 				</div>
 
 				<div className="trend-chart-wrap">
-					<svg className="trend-chart" viewBox="0 0 500 140">
+					<svg ref={chartRef} className="trend-chart" viewBox={`0 0 ${width} ${chartHeight}`}>
 						<defs>
 							<linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
 								<stop offset="0%" stopColor={glowColor} />
@@ -179,16 +180,19 @@ const SingleTrendChart: React.FC<SingleTrendChartProps> = ({
 						</defs>
 
 						{/* Grid lines */}
-						{[35, 70, 105].map((y) => (
+		{[0.25, 0.5, 0.75].map((ratio) => {
+			const y = chartHeight * ratio;
+			return (
 							<line
-								key={y}
+								key={ratio}
 								x1={0}
 								y1={y}
-								x2={500}
+								x2={width}
 								y2={y}
 								className="trend-chart__grid-line"
 							/>
-						))}
+							);
+						})}
 
 						{/* Area fill */}
 						<path

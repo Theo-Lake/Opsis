@@ -1,5 +1,6 @@
 import "./EfficiencyScore.css";
 import i18n from "../../../i18n";
+import { useElementWidth } from "../../../hooks/useElementWidth";
 
 interface SubScore {
 	label: string;
@@ -40,10 +41,10 @@ export default function EfficiencyScore({
 }: EfficiencyScoreProps) {
 	const hasScore = score !== undefined;
 	const hasHistory = history.length >= 2;
+	const deltaIsNegative = delta?.trim().startsWith("-") ?? false;
 	const subs: SubScore[] = subScores ?? DEFAULT_SUBS().map((label) => ({ label }));
 
-	const width = 520;
-	const height = 90;
+	const { ref: trendRef, width, height } = useElementWidth<HTMLDivElement>(520, 90);
 	const pad = 8;
 	let linePath = "";
 	let areaPath = "";
@@ -61,9 +62,7 @@ export default function EfficiencyScore({
 	}
 
 	return (
-		<div className="eff-card">
-			<div className="eff-glow" />
-
+		<div className="eff-card chart-card">
 			<div className="eff-head">
 				<div className="eff-titles">
 					<span className="eff-label">{i18n.t("analytics.efficiency")}</span>
@@ -76,14 +75,14 @@ export default function EfficiencyScore({
 						{hasScore ? score : "—"}
 						<span className="eff-max">/100</span>
 					</span>
-					<span className={`eff-delta${hasScore ? "" : " nodata"}`}>
+					<span className={`eff-delta${!hasScore ? " nodata" : deltaIsNegative ? " negative" : ""}`}>
 						{hasScore ? delta ?? "" : i18n.t("analyticsExtra.noData")}
 					</span>
 				</div>
 			</div>
 
 			{/* score trend over time */}
-			<div className="eff-trend">
+			<div className="eff-trend" ref={trendRef}>
 				{hasHistory ? (
 					<svg
 						viewBox={`0 0 ${width} ${height}`}

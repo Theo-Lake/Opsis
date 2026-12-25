@@ -2,6 +2,7 @@ import React from "react";
 import "./RiskTrendGraph.css";
 import { useTranslation } from "react-i18next";
 import LoadingWheel from "../../general/loadingWheel/LoadingWheel";
+import { useElementWidth } from "../../../hooks/useElementWidth";
 
 interface RiskTrendGraphProps {
 	data?: number[]; // aggregate risk score per day (0-100)
@@ -17,8 +18,7 @@ const RiskTrendGraph: React.FC<RiskTrendGraphProps> = ({
 	loading = false,
 }) => {
 	const { t } = useTranslation();
-	const width = 600;
-	const height = 160;
+	const { ref: graphRef, width, height } = useElementWidth<HTMLDivElement>(600, 160);
 	const padding = 10;
 	const MAX = 100; // risk score is a fixed 0-100 scale, so the Y axis is meaningful
 	const yTicks = [100, 75, 50, 25, 0];
@@ -49,7 +49,7 @@ const RiskTrendGraph: React.FC<RiskTrendGraphProps> = ({
 	}
 
 	return (
-		<div className="risk-trend-card">
+		<div className="risk-trend-card chart-card">
 			<div className="trend-header">
 				<div className="trend-title">
 					<span className="risk-live-dot" />
@@ -70,7 +70,7 @@ const RiskTrendGraph: React.FC<RiskTrendGraphProps> = ({
 								))}
 							</div>
 
-							<div className="chart-graph">
+							<div className="chart-graph" ref={graphRef}>
 								<svg
 									className="chart-svg"
 									viewBox={`0 0 ${width} ${height}`}

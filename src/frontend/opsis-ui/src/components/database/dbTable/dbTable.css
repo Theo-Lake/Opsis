@@ -157,18 +157,6 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  position: relative;   /* anchor the top accent glow (::before) */
-}
-
-.dbv-table-wrap::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--table-accent), transparent);
-  opacity: 0.6;
 }
 
 /* Header */

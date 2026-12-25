@@ -1,4 +1,5 @@
 using Opsis.Backend.Collectors.Processes;
+using Opsis.Backend.Management;
 
 namespace Opsis.Backend.Services;
 
@@ -25,6 +26,7 @@ public class ProcessCollectionService : BackgroundService
             {
                 // Run on thread pool so it doesn't block the async host startup
                 var processes = await Task.Run(() => _processCollector.GetAllProcesses(), stoppingToken);
+                AppGrouping.Assign(processes);
                 _cache.Update(processes);
                 _logger.LogDebug("Process cache updated — {count} processes", processes.Count);
             }

@@ -20,6 +20,9 @@ import {
 	RotateCcw,
 	HelpCircle,
 	Brain,
+	ClockAlertIcon,
+	Copy,
+	Check,
 } from "lucide-react";
 import AppLayout from "../../../components/layout/appLayout/AppLayout";
 import Toggle from "../../../components/general/toggle/Toggle";
@@ -29,7 +32,13 @@ import ConfirmDialog from "../../../components/general/confirmDialog/ConfirmDial
 import { useArgusSettings, useRetrainSchedule } from "../../../hooks/useArgus";
 import { useDatabaseMaintenance } from "../../../hooks/useDatabase";
 import { useTranslation } from "react-i18next";
-import { connection, waitForTelemetryConnection } from "../../../hooks/useTelemetry";
+import {
+	connection,
+	waitForTelemetryConnection,
+} from "../../../hooks/useTelemetry";
+import { resetTutorial } from "../../../utils/tutorialState";
+import { useModes } from "../../../context/ModesContext";
+import { copyAlphaTestReport } from "../../../hooks/useAlphaReport";
 import "./settings.css";
 
 const SETTINGS_KEY = "opsis-settings";
@@ -54,6 +63,7 @@ export default function Settings() {
 	const { t, i18n } = useTranslation();
 	// safeMode lives in useArgusSettings - the hook owns state + localStorage + backend sync.
 	const { safeMode, setSafeMode } = useArgusSettings();
+	const { activeMode, priorities } = useModes();
 	// Delete / Optimize DB backends + the optimizer's live status (queued -> running -> completed).
 	const {
 		optimization,
@@ -63,12 +73,15 @@ export default function Settings() {
 		optimizeDatabase,
 	} = useDatabaseMaintenance();
 
-	const [startup, setStartup] = useState(true);
+	const [startup, setStartup] = useState(false);
 	const [argusStartup, setArgusStartup] = useState(false);
 	const [showDelete, setShowDelete] = useState(false);
 	const [showOptimize, setShowOptimize] = useState(false);
+	const [pendingRetrainDays, setPendingRetrainDays] = useState<number | null>(null);
 	const [showEmail, setShowEmail] = useState(false);
-	const [language, setLanguage] = useState(i18n.resolvedLanguage === "pt-BR" ? "pt-BR" : "en");
+	const [language, setLanguage] = useState(
+		i18n.resolvedLanguage === "pt-BR" ? "pt-BR" : "en",
+	);
 	const [retrainDays, setRetrainDays] = useState(4);
 	const [nowTs, setNowTs] = useState(Date.now());
 	// Retrain schedule owned by the backend scheduler (interval + last/next retrain).
@@ -76,46 +89,90 @@ export default function Settings() {
 	const adoptedInterval = useRef(false); // adopt the persisted interval once, on first load
 	const [riskAlerts, setRiskAlerts] = useState(true);
 	const [argusNotifs, setArgusNotifs] = useState(true); //TODO add set argus notifications
-	// Kill permission remains UI-only. Watchdog settings are synchronized with the backend below.
+	// Notification grouping is frontend-only for now. Kill/watchdog settings sync to the backend.
+	const [groupArgusNotifs, setGroupArgusNotifs] = useState(false);
 	const [allowKill, setAllowKill] = useState(false);
 	const [watchdogOn, setWatchdogOn] = useState(true);
 	const [watchdogMins, setWatchdogMins] = useState(10);
+	const [inactiveSuspendMins, setInactiveSuspendMins] = useState(10);
 	const watchdogRevision = useRef(0);
+	const inactiveSuspendRevision = useRef(0);
+	const killRevision = useRef(0);
 	const [minimiseToTray, setMinimiseToTray] = useState(false);
+	const [alphaExportState, setAlphaExportState] = useState<
+		"idle" | "copying" | "copied" | "error"
+	>("idle");
 
 	// Load persisted settings on mount. Read-only — this effect never writes,
 	// so it can't clobber saved values the way a state-watching save effect would.
 	useEffect(() => {
 		let loadedWatchdogOn = true;
 		let loadedWatchdogMins = 10;
+		let loadedInactiveSuspendMins = 10;
 		try {
 			const raw = localStorage.getItem(SETTINGS_KEY);
 			const s = raw ? JSON.parse(raw) : {};
-			if (s.startup !== undefined) setStartup(s.startup);
 			if (s.argusStartup !== undefined) setArgusStartup(s.argusStartup);
 			if (s.language !== undefined) setLanguage(s.language);
 			if (s.retrainDays !== undefined) setRetrainDays(s.retrainDays);
 			if (s.riskAlerts !== undefined) setRiskAlerts(s.riskAlerts);
 			if (s.argusNotifs !== undefined) setArgusNotifs(s.argusNotifs);
+			if (s.groupArgusNotifs !== undefined) setGroupArgusNotifs(s.groupArgusNotifs);
 			if (s.allowKill !== undefined) setAllowKill(s.allowKill);
-			if (s.watchdogOn !== undefined) loadedWatchdogOn = Boolean(s.watchdogOn);
+			if (s.watchdogOn !== undefined)
+				loadedWatchdogOn = Boolean(s.watchdogOn);
 			if (s.watchdogMins !== undefined)
-				loadedWatchdogMins = Math.min(60, Math.max(1, Math.round(s.watchdogMins) || 1));
+				loadedWatchdogMins = Math.min(
+					60,
+					Math.max(1, Math.round(s.watchdogMins) || 1),
+				);
+			if (s.inactiveSuspendMins !== undefined)
+				loadedInactiveSuspendMins =
+					s.inactiveSuspendMins < 1
+						? 0
+						: Math.min(120, Math.round(s.inactiveSuspendMins));
+			setInactiveSuspendMins(loadedInactiveSuspendMins);
 			setWatchdogOn(loadedWatchdogOn);
 			setWatchdogMins(loadedWatchdogMins);
 			if (s.minimiseToTray !== undefined)
 				setMinimiseToTray(s.minimiseToTray);
 		} catch {}
 		pushWatchdog(loadedWatchdogOn, loadedWatchdogMins);
+		pushInactiveSuspend(loadedInactiveSuspendMins);
+		invoke<boolean>("is_autostart_enabled")
+			.then(setStartup)
+			.catch((error) => console.error("Could not query Windows autostart:", error));
 	}, []);
 
 	const pushWatchdog = (enabled: boolean, minutes: number) => {
 		const revision = ++watchdogRevision.current;
-		void waitForTelemetryConnection().then(() => {
-			// If the user changed a control while SignalR was connecting, send only the newest pair.
-			if (revision !== watchdogRevision.current) return;
-			return connection.invoke("SetWatchdog", enabled, minutes);
-		}).catch(console.error);
+		void waitForTelemetryConnection()
+			.then(() => {
+				// If the user changed a control while SignalR was connecting, send only the newest pair.
+				if (revision !== watchdogRevision.current) return;
+				return connection.invoke("SetWatchdog", enabled, minutes);
+			})
+			.catch(console.error);
+	};
+
+	const pushInactiveSuspend = (minutes: number) => {
+		const revision = ++inactiveSuspendRevision.current;
+		void waitForTelemetryConnection()
+			.then(() => {
+				if (revision !== inactiveSuspendRevision.current) return;
+				return connection.invoke("SetInactiveSuspend", minutes);
+			})
+			.catch(console.error);
+	};
+
+	const pushKillPermission = (enabled: boolean) => {
+		const revision = ++killRevision.current;
+		void waitForTelemetryConnection()
+			.then(() => {
+				if (revision !== killRevision.current) return;
+				return connection.invoke("SetArgusKillAllowed", enabled);
+			})
+			.catch(console.error);
 	};
 
 	// Merge one field into the saved blob. Only ever called from user actions,
@@ -140,9 +197,9 @@ export default function Settings() {
 		}
 	}, [schedule]);
 
-	// Live tick for the countdown (coarse d/h/m display, so 20s is plenty).
+	// Tick every second so the control locks promptly at the five-minute boundary.
 	useEffect(() => {
-		const id = setInterval(() => setNowTs(Date.now()), 20000);
+		const id = setInterval(() => setNowTs(Date.now()), 1000);
 		return () => clearInterval(id);
 	}, []);
 
@@ -150,10 +207,34 @@ export default function Settings() {
 	const retrainCountdown = schedule
 		? formatCountdown(new Date(schedule.nextRetrainAt).getTime() - nowTs)
 		: "—";
+	const retrainIntervalLocked = Boolean(schedule) && (
+		schedule!.isRetraining ||
+		schedule!.intervalLocked ||
+		new Date(schedule!.nextRetrainAt).getTime() - nowTs < 5 * 60 * 1000
+	);
+	const retrainLockReason = schedule?.isRetraining
+		? t("settings.retrain.lockedRetraining")
+		: t("settings.retrain.lockedSoon");
+	const retrainDaysRemaining = schedule
+		? Math.max(0, new Date(schedule.nextRetrainAt).getTime() - nowTs)
+		: 0;
+	const minimumRetrainDays = schedule
+		? Math.max(
+				1,
+				schedule.intervalDays -
+					Math.floor(retrainDaysRemaining / (24 * 60 * 60 * 1000)),
+			)
+		: 1;
 
-	const setStart = (v: boolean) => {
+	const setStart = async (v: boolean) => {
+		const previous = startup;
 		setStartup(v);
-		persist({ startup: v });
+		try {
+			await invoke("set_autostart", { enabled: v });
+		} catch (error) {
+			setStartup(previous);
+			console.error("Could not update Windows autostart:", error);
+		}
 	};
 	const setArgusStart = (v: boolean) => {
 		setArgusStartup(v);
@@ -185,27 +266,55 @@ export default function Settings() {
 	};
 
 	const handleReplayTutorial = () => {
-		// TODO(logic): restart the onboarding tour (no tutorial system yet). Likely clear the
-		//   "seen" flag and route to Overview, e.g.
-		//   localStorage.removeItem("opsis-tutorial-done"); navigate("/overview");
+		resetTutorial();
+		window.dispatchEvent(new Event("opsis:start-tutorial"));
 	};
 	const setRisk = (v: boolean) => {
 		setRiskAlerts(v);
 		persist({ riskAlerts: v });
 	};
+	const applyRetrainDays = async (days: number) => {
+		try {
+			if (!(await pushRetrainDays(days))) return;
+			setRetrainDays(days);
+			persist({ retrainDays: days });
+		} catch (error) {
+			console.error("Could not update retrain interval:", error);
+		}
+	};
 	const setRetrain = (v: number) => {
-		const days = Math.min(30, Math.max(1, Math.round(v) || 1));
-		setRetrainDays(days);
-		persist({ retrainDays: days });
-		pushRetrainDays(days); // hand the interval to the backend scheduler
+		if (retrainIntervalLocked) return;
+		const days = Math.min(30, Math.max(minimumRetrainDays, Math.round(v) || 1));
+		const proposedNextRetrain = schedule
+			? new Date(schedule.nextRetrainAt).getTime() +
+				(days - schedule.intervalDays) * 24 * 60 * 60 * 1000
+			: Number.POSITIVE_INFINITY;
+		if (
+			days < retrainDays &&
+			proposedNextRetrain - Date.now() <= 5 * 60 * 1000
+		) {
+			setPendingRetrainDays(days);
+			return;
+		}
+		void applyRetrainDays(days);
+	};
+	const confirmRetrainDays = () => {
+		const days = pendingRetrainDays;
+		setPendingRetrainDays(null);
+		if (days !== null) void applyRetrainDays(days);
 	};
 	const setArgusN = (v: boolean) => {
 		setArgusNotifs(v);
 		persist({ argusNotifs: v });
 	};
+	const setGroupArgusN = (v: boolean) => {
+		setGroupArgusNotifs(v);
+		persist({ groupArgusNotifs: v });
+	};
 	const setKill = (v: boolean) => {
 		setAllowKill(v);
 		persist({ allowKill: v });
+		pushKillPermission(v);
 	};
 	const setWatchdog = (v: boolean) => {
 		setWatchdogOn(v);
@@ -218,11 +327,38 @@ export default function Settings() {
 		persist({ watchdogMins: mins });
 		pushWatchdog(watchdogOn, mins);
 	};
+	const setInactiveSuspend = (value: number) => {
+		const minutes = !Number.isFinite(value) || value < 1
+			? 0
+			: Math.min(120, Math.round(value));
+		setInactiveSuspendMins(minutes);
+		persist({ inactiveSuspendMins: minutes });
+		pushInactiveSuspend(minutes);
+	};
+
+	// The automatic unused-process rule only applies when the user has not expressed a workload
+	// preference: Off — Manual must be selected and its priority list must be empty.
+	const inactiveSuspendLocked = activeMode !== null || priorities.length > 0;
+	const inactiveSuspendLockReason = activeMode
+		? t("settings.inactiveSuspend.lockedMode", { mode: activeMode.name })
+		: t("settings.inactiveSuspend.lockedPriorities");
 
 	const handleMinimiseToTray = (enabled: boolean) => {
 		setMinimiseToTray(enabled);
 		persist({ minimiseToTray: enabled });
 		invoke("set_minimise_to_tray", { enabled }).catch(console.error);
+	};
+
+	const handleCopyAlphaReport = async () => {
+		setAlphaExportState("copying");
+		try {
+			await copyAlphaTestReport();
+			setAlphaExportState("copied");
+			window.setTimeout(() => setAlphaExportState("idle"), 2500);
+		} catch (error) {
+			console.error("Alpha testing export failed:", error);
+			setAlphaExportState("error");
+		}
 	};
 
 	return (
@@ -271,6 +407,7 @@ export default function Settings() {
 					/>
 
 					<SettingCard
+						className={retrainIntervalLocked ? "locked" : ""}
 						icon={<BrainCog size={16} strokeWidth={1.8} />}
 						title={t("settings.retrain.title")}
 						description={t("settings.retrain.description")}
@@ -279,15 +416,19 @@ export default function Settings() {
 								<div className="settings-retrain-meta">
 									<span className="settings-retrain-next">
 										<AlarmClock size={11} strokeWidth={2} />
-										{t("settings.retrain.next", { countdown: retrainCountdown })}
+										{t("settings.retrain.next", {
+											countdown: retrainCountdown,
+										})}
 									</span>
 									<button
 										className={`settings-recommend-pill${retrainDays === 4 ? " met" : ""}`}
 										onClick={() => setRetrain(4)}
-										disabled={retrainDays === 4}
+										disabled={retrainDays === 4 || 4 < minimumRetrainDays || retrainIntervalLocked}
 									>
 										{retrainDays === 4
-											? t("settings.retrain.recommendedMet")
+											? t(
+													"settings.retrain.recommendedMet",
+												)
 											: t("settings.retrain.recommended")}
 									</button>
 								</div>
@@ -297,16 +438,17 @@ export default function Settings() {
 										onClick={() =>
 											setRetrain(retrainDays - 1)
 										}
-										disabled={retrainDays <= 1}
+										disabled={retrainDays <= minimumRetrainDays || retrainIntervalLocked}
 									>
 										−
 									</button>
 									<input
 										className="settings-stepper-value"
 										type="number"
-										min={1}
+										min={minimumRetrainDays}
 										max={30}
 										value={retrainDays}
+										disabled={retrainIntervalLocked}
 										onChange={(e) =>
 											setRetrain(Number(e.target.value))
 										}
@@ -319,7 +461,68 @@ export default function Settings() {
 										onClick={() =>
 											setRetrain(retrainDays + 1)
 										}
-										disabled={retrainDays >= 30}
+										disabled={retrainDays >= 30 || retrainIntervalLocked}
+									>
+										+
+									</button>
+								</div>
+								{retrainIntervalLocked && (
+									<span className="settings-inactive-status locked">
+										{retrainLockReason}
+									</span>
+								)}
+							</div>
+						}
+					/>
+
+					<SettingCard
+						className={`settings-card-inactive-suspend${inactiveSuspendLocked ? " locked" : ""}`}
+						title={t("settings.inactiveSuspend.title")}
+						description={t("settings.inactiveSuspend.description")}
+						icon={<ClockAlertIcon size={16} strokeWidth={1.8} />}
+						control={
+							<div className="settings-retrain-col">
+								<div
+									className={`settings-inactive-status${inactiveSuspendLocked ? " locked" : " available"}`}
+								>
+									{inactiveSuspendLocked
+										? inactiveSuspendLockReason
+										: t("settings.inactiveSuspend.available")}
+								</div>
+								<div className="settings-stepper">
+									<button
+										className="settings-stepper-btn"
+										onClick={() => setInactiveSuspend(inactiveSuspendMins - 1)}
+										disabled={inactiveSuspendLocked || inactiveSuspendMins <= 0}
+									>
+										−
+									</button>
+									{inactiveSuspendMins === 0 ? (
+										<span className="settings-stepper-value settings-stepper-off">
+											{t("settings.inactiveSuspend.off")}
+										</span>
+									) : (
+										<>
+											<input
+												className="settings-stepper-value"
+												type="number"
+												min={0}
+												max={120}
+												value={inactiveSuspendMins}
+												disabled={inactiveSuspendLocked}
+												onChange={(event) =>
+													setInactiveSuspend(Number(event.target.value))
+												}
+											/>
+											<span className="settings-stepper-unit">
+												{t("settings.inactiveSuspend.minutes")}
+											</span>
+										</>
+									)}
+									<button
+										className="settings-stepper-btn"
+										onClick={() => setInactiveSuspend(inactiveSuspendMins + 1)}
+										disabled={inactiveSuspendLocked || inactiveSuspendMins >= 120}
 									>
 										+
 									</button>
@@ -333,6 +536,30 @@ export default function Settings() {
 					<span className="settings-section-label">
 						{t("settings.sections.data")}
 					</span>
+
+					<SettingCard
+						icon={<Copy size={16} strokeWidth={1.8} />}
+						title={t("settings.alphaExport.title")}
+						description={
+							alphaExportState === "error"
+								? t("settings.alphaExport.error")
+								: t("settings.alphaExport.description")
+						}
+						control={
+							<button
+								className={`settings-copy-btn${alphaExportState === "copied" ? " copied" : ""}`}
+								onClick={handleCopyAlphaReport}
+								disabled={alphaExportState === "copying"}
+							>
+								{alphaExportState === "copied" ? <Check size={13} /> : <Copy size={13} />}
+								{alphaExportState === "copying"
+									? t("settings.alphaExport.copying")
+									: alphaExportState === "copied"
+										? t("settings.alphaExport.copied")
+										: t("settings.alphaExport.button")}
+							</button>
+						}
+					/>
 
 					<SettingCard
 						className="settings-card-optimize"
@@ -349,7 +576,11 @@ export default function Settings() {
 								<Sparkles size={14} strokeWidth={1.8} />
 								{optimizing
 									? optimization?.status === "running"
-										? t("settings.optimize.running", { day: optimization.currentDay ? ` ${optimization.currentDay}` : "" })
+										? t("settings.optimize.running", {
+												day: optimization.currentDay
+													? ` ${optimization.currentDay}`
+													: "",
+											})
 										: t("settings.optimize.queued")
 									: t("settings.optimize.button")}
 							</button>
@@ -369,14 +600,18 @@ export default function Settings() {
 								disabled={optimizing || deleting}
 							>
 								<Trash2 size={14} strokeWidth={1.8} />
-								{deleting ? t("settings.reset.deleting") : t("settings.reset.button")}
+								{deleting
+									? t("settings.reset.deleting")
+									: t("settings.reset.button")}
 							</button>
 						}
 					/>
 				</section>
 
 				<section className="settings-section">
-					<span className="settings-section-label">{t("settings.sections.interface")}</span>
+					<span className="settings-section-label">
+						{t("settings.sections.interface")}
+					</span>
 
 					<SettingCard
 						icon={<Rocket size={16} strokeWidth={1.8} />}
@@ -385,7 +620,7 @@ export default function Settings() {
 						control={
 							<Toggle
 								on={startup}
-								onChange={() => setStart(!startup)}
+								onChange={() => void setStart(!startup)}
 							/>
 						}
 					/>
@@ -442,7 +677,9 @@ export default function Settings() {
 								{safeMode && !argusNotifs && (
 									<span className="settings-forced-note">
 										{" "}
-										{t("settings.argusNotifications.safeModeNote")}
+										{t(
+											"settings.argusNotifications.safeModeNote",
+										)}
 									</span>
 								)}
 							</>
@@ -454,7 +691,9 @@ export default function Settings() {
 										className="settings-recommend"
 										onClick={() => setArgusN(true)}
 									>
-									{t("settings.argusNotifications.recommended")}
+										{t(
+											"settings.argusNotifications.recommended",
+										)}
 									</button>
 								)}
 								<Toggle
@@ -464,6 +703,21 @@ export default function Settings() {
 							</div>
 						}
 					/>
+
+					{argusNotifs && (
+						<SettingCard
+							className="settings-card-dependent"
+							icon={<Bell size={16} strokeWidth={1.8} />}
+							title={t("settings.groupArgusNotifications.title")}
+							description={t("settings.groupArgusNotifications.description")}
+							control={
+								<Toggle
+									on={groupArgusNotifs}
+									onChange={() => setGroupArgusN(!groupArgusNotifs)}
+								/>
+							}
+						/>
+					)}
 
 					<SettingCard
 						icon={<AlarmClock size={16} strokeWidth={1.8} />}
@@ -518,7 +772,9 @@ export default function Settings() {
 				</section>
 
 				<section className="settings-section">
-					<span className="settings-section-label">{t("settings.sections.support")}</span>
+					<span className="settings-section-label">
+						{t("settings.sections.support")}
+					</span>
 
 					<SettingCard
 						icon={<HelpCircle size={16} strokeWidth={1.8} />}
@@ -563,7 +819,9 @@ export default function Settings() {
 				</section>
 
 				<section className="settings-section">
-					<span className="settings-section-label">{t("settings.sections.language")}</span>
+					<span className="settings-section-label">
+						{t("settings.sections.language")}
+					</span>
 
 					<SettingCard
 						icon={<Languages size={16} strokeWidth={1.8} />}
@@ -574,10 +832,15 @@ export default function Settings() {
 								value={language}
 								onChange={setLang}
 								options={[
-									{ value: "en", label: t("settings.language.english") },
+									{
+										value: "en",
+										label: t("settings.language.english"),
+									},
 									{
 										value: "pt-BR",
-										label: t("settings.language.portuguese"),
+										label: t(
+											"settings.language.portuguese",
+										),
 									},
 								]}
 							/>
@@ -648,6 +911,17 @@ export default function Settings() {
 					confirmLabel={t("settings.dialogs.optimizeConfirm")}
 					onConfirm={handleOptimizeDb}
 					onCancel={() => setShowOptimize(false)}
+				/>
+			)}
+
+			{pendingRetrainDays !== null && (
+				<ConfirmDialog
+					tone="warning"
+					title={t("settings.dialogs.retrainLockTitle")}
+					message={t("settings.dialogs.retrainLockMessage")}
+					confirmLabel={t("settings.dialogs.retrainLockConfirm")}
+					onConfirm={confirmRetrainDays}
+					onCancel={() => setPendingRetrainDays(null)}
 				/>
 			)}
 		</AppLayout>

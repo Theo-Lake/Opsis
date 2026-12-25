@@ -33,7 +33,8 @@ N_ANOMALY = 8000
 SEVERITY = (8, 20)         # injected fault magnitude in std devs (developed, not borderline, faults)
 
 rng = np.random.default_rng(42)
-df = pd.read_csv("features.csv")
+output_dir = os.environ.get("OPSIS_MODEL_OUTPUT_DIR", "artifacts")
+df = pd.read_csv(os.path.join(output_dir, "features.csv"))
 df[RATE_COLS] = np.sign(df[RATE_COLS]) * np.log1p(np.abs(df[RATE_COLS]))   # same squash as train_model.py
 
 # --- fit the production detector (same config as train_model.py) on a TRAIN split only ---
@@ -189,7 +190,7 @@ def _precision_at(prevalence):
     return tp_rate / (tp_rate + fp_rate) if (tp_rate + fp_rate) else 0.0
 
 
-model_artifact_path = os.path.join("artifacts", "opsis_detector.joblib")
+model_artifact_path = os.path.join(output_dir, "opsis_detector.joblib")
 with open(model_artifact_path, "rb") as model_artifact:
     model_artifact_sha256 = hashlib.sha256(model_artifact.read()).hexdigest()
 
@@ -207,8 +208,8 @@ evaluation = {
     "basis": "Held-out real normal telemetry and simulated developed CPU-spike/RAM-leak faults",
 }
 
-os.makedirs("artifacts", exist_ok=True)
-evaluation_path = os.path.join("artifacts", "model_evaluation.json")
+os.makedirs(output_dir, exist_ok=True)
+evaluation_path = os.path.join(output_dir, "model_evaluation.json")
 temporary_path = evaluation_path + ".tmp"
 with open(temporary_path, "w", encoding="utf-8") as output:
     json.dump(evaluation, output, indent=2)

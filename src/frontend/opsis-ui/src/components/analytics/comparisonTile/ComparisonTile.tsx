@@ -6,7 +6,7 @@ interface ComparisonTileProps {
 	unit?: string; // e.g. "%", "°C"
 	on?: number; // actual value with Argus
 	off?: number; // actual value without Argus (the baseline)
-	betterLower?: boolean; // is a lower value better? (default true)
+	betterLower?: boolean | null; // null = show change without judging the direction
 }
 
 // Plain-language with/without card: real values + a clear "X% lower/higher" verdict.
@@ -20,9 +20,14 @@ export default function ComparisonTile({
 }: ComparisonTileProps) {
 	const { t } = useTranslation();
 	const hasData = on != null && off != null;
-	const canDelta = hasData && off !== 0;
-	const pct = canDelta ? ((on! - off!) / off!) * 100 : 0;
-	const good = betterLower ? pct <= 0 : pct >= 0;
+	const usePointDelta = hasData && unit === "%" && Math.abs(off!) < 1;
+	const canDelta = hasData && (usePointDelta || off !== 0);
+	const change = usePointDelta
+		? on! - off!
+		: canDelta
+			? ((on! - off!) / off!) * 100
+			: 0;
+	const good = betterLower == null ? null : betterLower ? change <= 0 : change >= 0;
 	const fmt = (v: number) => `${v.toFixed(1)}${unit}`;
 
 	return (
@@ -48,11 +53,17 @@ export default function ComparisonTile({
 
 					{canDelta && (
 						<span
-							className={`cmp-tile__delta ${good ? "good" : "bad"}`}
+							className={`cmp-tile__delta ${good == null ? "neutral" : good ? "good" : "bad"}`}
 						>
-							{pct < 0 ? "▼" : pct > 0 ? "▲" : ""}{" "}
-							{Math.abs(pct).toFixed(0)}%{" "}
-							{pct === 0 ? t("analytics.same") : pct < 0 ? t("analytics.lower") : t("analytics.higher")}
+							{change < 0 ? "▼" : change > 0 ? "▲" : ""}{" "}
+							{usePointDelta
+								? `${Math.abs(change).toFixed(1)} pp`
+								: `${Math.abs(change).toFixed(0)}%`}{" "}
+							{change === 0
+								? t("analytics.same")
+								: change < 0
+									? t("analytics.lower")
+									: t("analytics.higher")}
 						</span>
 					)}
 				</>

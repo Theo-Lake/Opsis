@@ -22,6 +22,7 @@ public class Worker : BackgroundService
     private readonly MonitoringState _monitoringState;
     private readonly SystemActivityService _systemActivity;
     private volatile bool _argusBusy;   // a scoring run is in flight - skip this tick's Argus pass
+    private bool _broadcastsSkipped;
     private readonly MlEndpoint _mlEndpoint;
     private readonly IPolicyEngine _policyEngine;
 
@@ -70,7 +71,6 @@ public class Worker : BackgroundService
             {
                 stage.Restart();
                 cpuReading = _cpuService.Collect();
-                await _storageService.SaveCpuReadingAsync(cpuReading);
                 msCpu = stage.ElapsedMilliseconds;
             }
             catch (Exception e)
@@ -83,7 +83,6 @@ public class Worker : BackgroundService
             {
                 stage.Restart();
                 processReading = _processService.Collect();
-                await _storageService.SaveProcessReadingsAsync(processReading);
                 msProc = stage.ElapsedMilliseconds;
             }
             catch (Exception e)
@@ -96,7 +95,6 @@ public class Worker : BackgroundService
             {
                 stage.Restart();
                 ramReading = _ramService.Collect();
-                await _storageService.SaveRamReadingAsync(ramReading);
                 msRam = stage.ElapsedMilliseconds;
             }
             catch (Exception e)
@@ -109,7 +107,6 @@ public class Worker : BackgroundService
             {
                 stage.Restart();
                 gpuReading = _gpuService.Collect();
-                await _storageService.SaveGpuReadingAsync(gpuReading);
                 msGpu = stage.ElapsedMilliseconds;
             }
             catch (Exception e)
@@ -118,10 +115,26 @@ public class Worker : BackgroundService
                 continue;
             }
 
+            // Persist the complete telemetry tick in one SQLite transaction. Collection timings
+            // above remain collector-only, while the total tick still includes persistence cost.
+            await _storageService.SaveTickAsync(cpuReading, ramReading, gpuReading, processReading);
+
             try
             {
                 stage.Restart();
-                await TelemetryHub.BroadcastAsync(_telemetryHub, cpuReading, ramReading, gpuReading, processReading);
+                if (TelemetryHub.HasTelemetryViewers)
+                {
+                    if (_broadcastsSkipped)
+                        _logger.LogDebug("Telemetry client connected; broadcasts resumed.");
+                    _broadcastsSkipped = false;
+                    await TelemetryHub.BroadcastAsync(
+                        _telemetryHub, cpuReading, ramReading, gpuReading, processReading);
+                }
+                else if (!_broadcastsSkipped)
+                {
+                    _broadcastsSkipped = true;
+                    _logger.LogDebug("No telemetry clients connected; broadcasts skipped.");
+                }
             }
             catch (Exception e)
             {
@@ -135,6 +148,7 @@ public class Worker : BackgroundService
             // stacking overlapping scoring runs when the scorer is slow.
             if (_monitoringState.ArgusEnabled && !_argusBusy)
             {
+                var argusGeneration = _monitoringState.ArgusGeneration;
                 //TODO add disk later and Time to ML
                 var request = new MlScoreRequest(
                     new MlSystem(cpuReading.Usage, ramReading.UsagePercentage,
@@ -148,8 +162,13 @@ public class Worker : BackgroundService
                     try
                     {
                         var diagnosis = await _mlEndpoint.ScoreAsync(request);
+                        // Turning Argus off invalidates every request already in flight. Comparing
+                        // the generation also rejects work from an older off/on session.
+                        if (!_monitoringState.ArgusEnabled ||
+                            _monitoringState.ArgusGeneration != argusGeneration)
+                            return;
                         _policyEngine.Evaluate(diagnosis);
-                        if (diagnosis.Count > 0)
+                        if (diagnosis.Count > 0 && TelemetryHub.HasTelemetryViewers)
                             await TelemetryHub.BroadcastArgusScatterAsync(_telemetryHub, diagnosis);
                     }
                     catch (Exception e)
@@ -164,7 +183,7 @@ public class Worker : BackgroundService
             }
 
             tickTimer.Stop();
-            // Stage breakdown so a slow tick names its culprit (collect+save per stage). The label
+            // Stage breakdown so a slow tick names its collector culprit. The label
             // matches what this tick's rows were stamped with (with-Argus vs the non-Argus baseline).
             _logger.LogInformation(
                 "Tick {ms}ms | cpu {cpu} | proc {proc} | ram {ram} | gpu {gpu} | cast {cast} | {argus}",

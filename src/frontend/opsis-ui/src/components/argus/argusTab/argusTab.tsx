@@ -31,6 +31,7 @@ export default function ArgusTab() {
 	const stale =
 		lastUpdated == null || now - lastUpdated.getTime() >= STALE_MS;
 	const disconnected = status !== "connected" || (stale && !paused);
+	const argusActive = argusEnabled && !paused;
 
 	// Three distinct states, in priority order:
 	//   disconnected - backend unreachable; the setting is irrelevant
@@ -38,7 +39,7 @@ export default function ArgusTab() {
 	//   optimising   - backend alive, Argus on
 	const state = disconnected
 		? "disconnected"
-		: argusEnabled
+		: argusActive
 			? "optimising"
 			: "off";
 	const connected = !disconnected;
@@ -90,13 +91,16 @@ export default function ArgusTab() {
 
 			<div className="argus-tab-engine">
 				<button
+					data-tutorial="argus-power"
 					className="argus-tab-power"
-					onClick={() => setArgusEnabled(!argusEnabled)}
-					disabled={!connected}
+					onClick={() => setArgusEnabled(!argusActive)}
+					disabled={!connected || paused}
 					title={
-						!connected
+						paused
+							? i18n.t("shell.pauseBanner")
+							: !connected
 							? i18n.t("argus.backendUnreachable")
-							: argusEnabled
+							: argusActive
 								? i18n.t("argus.turnOff")
 								: i18n.t("argus.turnOn")
 					}

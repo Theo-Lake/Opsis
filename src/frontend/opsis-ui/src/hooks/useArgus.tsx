@@ -4,7 +4,7 @@ import { connection } from "./useTelemetry";
 export type ArgusEvent = {
 	title: string;
 	detail: string;
-	kind: "action" | "recovery" | "flag" | "denied" | "watchdog";
+	kind: "info" | "action" | "recovery" | "flag" | "denied" | "watchdog";
 	at: string;
 	processName?: string;
 	durationMinutes?: number;
@@ -49,6 +49,38 @@ export type ArgusMetrics = {
 	spikesCaught: number;
 };
 
+export type ArgusManagedProcess = {
+	pid: number | null;
+	name: string;
+	status: "Boosted" | "Reduced" | "Suspended" | "Killed";
+	count: number;
+};
+
+export function useArgusManagedProcesses() {
+	const [processes, setProcesses] = useState<ArgusManagedProcess[]>([]);
+
+	useEffect(() => {
+		let stopped = false;
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		const load = () =>
+			fetch("http://localhost:5000/api/argus/managed-processes")
+				.then((response) => response.ok ? response.json() : Promise.reject())
+				.then((snapshot) => { if (!stopped) setProcesses(snapshot); })
+				.catch(() => { if (!stopped) retry = setTimeout(load, 3000); });
+		const onProcesses = (snapshot: ArgusManagedProcess[]) => setProcesses(snapshot);
+
+		load();
+		connection.on("ArgusManagedProcesses", onProcesses);
+		return () => {
+			stopped = true;
+			if (retry) clearTimeout(retry);
+			connection.off("ArgusManagedProcesses", onProcesses);
+		};
+	}, []);
+
+	return processes;
+}
+
 export type ModelMetrics = {
 	balancedAccuracy: number;
 	recall: number;
@@ -68,35 +100,67 @@ export type ModelMetrics = {
 // is up, and live pushes alone only arrive once an action actually fires.
 export function useArgusMetrics() {
 	const [metrics, setMetrics] = useState<ArgusMetrics | null>(null);
+	const [refreshing, setRefreshing] = useState(true);
+	const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 	useEffect(() => {
 		let stopped = false;
-		const load = () =>
+		let retry: ReturnType<typeof setTimeout> | undefined;
+		let requestsInFlight = 0;
+		const load = () => {
+			requestsInFlight += 1;
+			setRefreshing(true);
+			return (
 			fetch("http://localhost:5000/api/argus/metrics")
 				.then((r) => (r.ok ? r.json() : Promise.reject()))
-				.then((m) => { if (!stopped) setMetrics(m); })
-				.catch(() => { if (!stopped) setTimeout(load, 3000); });
+				.then((m) => {
+					if (!stopped) {
+						setMetrics(m);
+						setLastUpdated(new Date());
+					}
+				})
+				.catch(() => {
+					if (!stopped) {
+						if (retry) clearTimeout(retry);
+						retry = setTimeout(load, 3000);
+					}
+				})
+				.finally(() => {
+					requestsInFlight = Math.max(0, requestsInFlight - 1);
+					if (!stopped && requestsInFlight === 0) setRefreshing(false);
+				})
+			);
+		};
 		load();
+		const refreshTimer = setInterval(load, 60_000);
 
 		const onMetrics = (m: ArgusMetrics) => setMetrics(m);
 		connection.on("ArgusMetrics", onMetrics);
 		return () => {
 			stopped = true;
+			if (retry) clearTimeout(retry);
+			clearInterval(refreshTimer);
 			connection.off("ArgusMetrics", onMetrics);
 		};
 	}, []);
-	return metrics;
+	return { data: metrics, refreshing, lastUpdated };
 }
 
 // Validation metrics belong to a trained model and remain fixed until the next retrain. HTTP gives
 // late-opening pages the current snapshot; SignalR updates pages that are already open.
 export function useModelMetrics() {
 	const [metrics, setMetrics] = useState<ModelMetrics | null | undefined>();
+	const [refreshing, setRefreshing] = useState(true);
+	const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
 	useEffect(() => {
 		let stopped = false;
 		let retry: ReturnType<typeof setTimeout> | undefined;
+		let requestsInFlight = 0;
 
-		const load = () =>
+		const load = () => {
+			requestsInFlight += 1;
+			setRefreshing(true);
+			return (
 			fetch("http://localhost:5000/api/argus/model-metrics")
 				.then(async (response) => {
 					if (response.status === 204) return null;
@@ -104,30 +168,46 @@ export function useModelMetrics() {
 					return response.json() as Promise<ModelMetrics>;
 				})
 				.then((snapshot) => {
-					if (!stopped) setMetrics(snapshot);
+					if (!stopped) {
+						setMetrics(snapshot);
+						setLastUpdated(new Date());
+					}
 				})
 				.catch(() => {
-					if (!stopped) retry = setTimeout(load, 3000);
-				});
+					if (!stopped) {
+						if (retry) clearTimeout(retry);
+						retry = setTimeout(load, 3000);
+					}
+				})
+				.finally(() => {
+					requestsInFlight = Math.max(0, requestsInFlight - 1);
+					if (!stopped && requestsInFlight === 0) setRefreshing(false);
+				})
+			);
+		};
 
 		const onMetrics = (snapshot: ModelMetrics) => setMetrics(snapshot);
 		load();
+		const refreshTimer = setInterval(load, 60_000);
 		connection.on("ModelMetrics", onMetrics);
 
 		return () => {
 			stopped = true;
 			if (retry) clearTimeout(retry);
+			clearInterval(refreshTimer);
 			connection.off("ModelMetrics", onMetrics);
 		};
 	}, []);
 
-	return metrics;
+	return { data: metrics, refreshing, lastUpdated };
 }
 
 export type RetrainSchedule = {
 	intervalDays: number;
 	lastRetrainAt: string; // ISO
 	nextRetrainAt: string; // ISO
+	isRetraining: boolean;
+	intervalLocked: boolean;
 };
 
 // Retrain schedule (Settings countdown): backend is the source of truth. Fetch on mount, then live
@@ -149,7 +229,7 @@ export function useRetrainSchedule() {
 	}, []);
 
 	const setRetrainDays = (days: number) =>
-		connection.invoke("SetRetrainDays", days).catch(console.error);
+		connection.invoke<boolean>("SetRetrainDays", days);
 
 	return { schedule, setRetrainDays };
 }
@@ -207,8 +287,24 @@ const persist = (patch: Record<string, unknown>) => {
 	} catch {}
 };
 
+// Must agree with the boot decision in App.tsx: an explicitly persisted state wins, otherwise
+// "Start Argus automatically" is the authority and missing/false stays safely off. Defaulting
+// this to true instead rendered the power button ON on a fresh profile while the backend had
+// been told Argus was off - so nothing was ever scored and the forest stayed empty.
+function readPersistedArgusState() {
+	try {
+		const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}");
+		return {
+			safeMode: s.safeMode !== false,
+			argusEnabled: s.argusEnabled ?? s.argusStartup === true,
+		};
+	} catch {
+		return { safeMode: true, argusEnabled: false };
+	}
+}
+
 export function useArgusSettings() {
-	const [state, setState] = useState({ safeMode: true, argusEnabled: true });
+	const [state, setState] = useState(readPersistedArgusState);
 
 	useEffect(() => {
 		try {

@@ -1,0 +1,41 @@
+.data-freshness {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-family: 'Poppins', sans-serif;
+	font-size: 11px;
+	font-weight: 500;
+	letter-spacing: 0.02em;
+	color: rgba(255, 255, 255, 0.35);
+	white-space: nowrap;
+}
+
+/* Fetch in flight: brighter + blue so it reads clearly as an active state. */
+.data-freshness.updating {
+	color: #7aa9ff;
+}
+
+.data-freshness-spinner {
+	width: 11px;
+	height: 11px;
+	border: 1.6px solid rgba(122, 169, 255, 0.25);
+	border-top-color: #7aa9ff;
+	border-radius: 50%;
+	animation: data-freshness-spin 0.7s linear infinite;
+}
+
+/* Idle: a small steady dot next to the "updated N ago" text. */
+.data-freshness-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.25);
+}
+
+@keyframes data-freshness-spin {
+	to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.data-freshness-spinner { animation-duration: 1.4s; }
+}

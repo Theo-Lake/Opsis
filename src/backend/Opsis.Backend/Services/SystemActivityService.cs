@@ -26,7 +26,9 @@ public class SystemActivityService
     public SystemActivity Current => (SystemActivity)Volatile.Read(ref _activity);
     public bool IsBusy => Current != SystemActivity.Idle;
 
-    public async Task SetAsync(SystemActivity activity)
+    // SystemOperationCoordinator is the sole caller; keeping this internal prevents future
+    // operations from bypassing cross-operation serialization.
+    internal async Task SetAsync(SystemActivity activity)
     {
         Volatile.Write(ref _activity, (int)activity);
         await _hub.Clients.All.SendAsync("SystemActivity", new { activity = Token(activity) });

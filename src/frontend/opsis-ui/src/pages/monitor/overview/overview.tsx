@@ -73,20 +73,25 @@ export default function Overview() {
 		cpuUsage >= 70 ? "#ef4444" : cpuUsage >= 40 ? "#fbbf24" : "#3b82f6";
 
 	const processes: ProcessEntry[] = (telemetry?.processes ?? [])
-		.slice()
-		.sort((a: any, b: any) => b.cpuUsage - a.cpuUsage)
-		.slice(0, 15)
 		.map((p: any) => ({
 			pid: p.pid,
 			name: p.name,
 			cpu: Math.round(p.cpuUsage),
 			ram: formatRam(p.ramUsage),
+			ramMb: p.ramUsage,
 			priority: mapPriority(p.priority),
 			risk: {
 				level: mapRisk(p.riskScore),
 				score: Math.round(p.riskScore),
 			},
 			nameColor: p.isSuspicious ? "#ef4444" : undefined,
+			isSuspicious: p.isSuspicious,
+			isSigned: p.isSigned,
+			parentPid: p.parentPid,
+			parentName: p.parentName,
+			path: p.path,
+			appName: p.appName,
+			appRootPid: p.appRootPid,
 		}));
 
 	const processCount = telemetry?.processes?.length ?? 0;
@@ -108,6 +113,7 @@ export default function Overview() {
 						telemetry ? telemetry.cpu.processorName : undefined
 					}
 					color={cpuColor}
+					loading={!telemetry}
 				/>
 				<StatCard
 					title="RAM"
@@ -122,6 +128,7 @@ export default function Overview() {
 							: undefined
 					}
 					color="#22c55e"
+					loading={!telemetry}
 				/>
 				<StatCard
 					title="GPU"
@@ -138,6 +145,7 @@ export default function Overview() {
 								? "#fbbf24"
 								: "#a855f7"
 					}
+					loading={!telemetry}
 				/>
 				<StatCard
 					title={t("common.processes")}
@@ -150,6 +158,7 @@ export default function Overview() {
 							: undefined
 					}
 					color={highRiskCount > 0 ? "#ef4444" : "#2dd4bf"}
+					loading={!telemetry}
 				/>
 			</div>
 
@@ -161,6 +170,10 @@ export default function Overview() {
 			<ProcessTable
 				processes={processes}
 				loading={processes.length === 0}
+				showFilters
+				groupable
+				limit={15}
+				defaultSortBy="cpu"
 			/>
 		</AppLayout>
 	);

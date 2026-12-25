@@ -12,6 +12,8 @@ public class ProcessReading
     public string Priority { get; set; }
     public int ParentPid { get; set; }
     public string ParentName { get; set; }
+    public int AppRootPid { get; set; }
+    public string AppName { get; set; } = string.Empty;
     public bool IsSigned { get; set; }
     public float RiskScore { get; set; }
     public bool IsSuspicious { get; set; }

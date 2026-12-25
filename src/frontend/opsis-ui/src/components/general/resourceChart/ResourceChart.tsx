@@ -49,7 +49,8 @@ export default function ResourceChart({ data }: ResourceChartProps) {
 			</div>
 
 			{hasData ? (
-				<ResponsiveContainer width="100%" height={200}>
+				<div className="resource-chart-plot">
+				<ResponsiveContainer width="100%" height="100%">
 					<LineChart
 						data={data}
 						margin={{ top: 8, right: 8, left: -24, bottom: 0 }}
@@ -100,6 +101,7 @@ export default function ResourceChart({ data }: ResourceChartProps) {
 						/>
 					</LineChart>
 				</ResponsiveContainer>
+				</div>
 			) : (
 				<div className="resource-chart-nodata">
 					<span>{i18n.t("common.noData")}</span>

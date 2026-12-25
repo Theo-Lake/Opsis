@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Opsis.Backend.Storage;
+using Opsis.Backend.Collectors.CPU;
 
 namespace Opsis.Backend.TransportServices;
 
@@ -10,12 +11,13 @@ namespace Opsis.Backend.TransportServices;
 // Uses the small system tables (Cpu/Ram = 1 row/tick), so it stays fast without caching.
 public static class AnalyticsEndpoints
 {
-    // metric key -> (table, column) for the with/without queries.
-    private static readonly Dictionary<string, (string table, string col)> Metrics =
+    // metric key -> raw table, raw usage column, and optimized daily-summary table.
+    private static readonly Dictionary<string, (string table, string col, string summary)> Metrics =
         new(StringComparer.OrdinalIgnoreCase)
         {
-            ["cpu"] = ("CpuReadings", "Usage"),
-            ["ram"] = ("RamReadings", "UsagePercentage"),
+            ["cpu"] = ("CpuReadings", "Usage", "CpuDailySummaries"),
+            ["ram"] = ("RamReadings", "UsagePercentage", "RamDailySummaries"),
+            ["gpu"] = ("GpuReadings", "Usage", "GpuDailySummaries"),
         };
 
     public static void MapAnalyticsEndpoints(this WebApplication app)
@@ -23,7 +25,8 @@ public static class AnalyticsEndpoints
         // Avg/peak per metric, split by whether Argus was on. `on`/`off` are null when that group
         // has no rows yet (e.g. no baseline collected) -> the frontend tile shows its no-data state.
 
-        app.MapGet("/api/analytics/comparison", async (IDbContextFactory<OpsisDbContext> factory) =>
+        app.MapGet("/api/analytics/comparison", async (
+            IDbContextFactory<OpsisDbContext> factory, int tzOffsetMinutes = 0) =>
         {
             await using var db = await factory.CreateDbContextAsync();
 
@@ -46,17 +49,30 @@ public static class AnalyticsEndpoints
                 })
                 .ToListAsync();
 
+            var gpu = await db.GpuReadings.GroupBy(x => x.ArgusEnabled)
+                .Select(g => new
+                {
+                    on = g.Key,
+                    avgUsage = g.Average(x => (double)x.Usage),
+                    avgTemp = g.Average(x => (double)x.Temperature),
+                    avgVram = g.Average(x => (double)x.VRamUsagePercent),
+                })
+                .ToListAsync();
+
             var cpuOn = cpu.FirstOrDefault(x => x.on);
             var cpuOff = cpu.FirstOrDefault(x => !x.on);
             var ramOn = ram.FirstOrDefault(x => x.on);
             var ramOff = ram.FirstOrDefault(x => !x.on);
+            var gpuOn = gpu.FirstOrDefault(x => x.on);
+            var gpuOff = gpu.FirstOrDefault(x => !x.on);
 
             var metrics = new[]
             {
-                new { key = "avgCpu", label = "Avg CPU", unit = "%", betterLower = true, on = cpuOn?.avgUsage, off = cpuOff?.avgUsage },
-                new { key = "avgRam", label = "Avg RAM", unit = "%", betterLower = true, on = ramOn?.avgUsage, off = ramOff?.avgUsage },
-                new { key = "peakRam", label = "Peak RAM", unit = "%", betterLower = true, on = ramOn?.peak, off = ramOff?.peak },
-                new { key = "avgTemp", label = "Avg Temp", unit = "°C", betterLower = true, on = cpuOn?.avgTemp, off = cpuOff?.avgTemp },
+                new { key = "avgCpu", label = "Avg CPU", unit = "%", betterLower = (bool?)true, on = cpuOn?.avgUsage, off = cpuOff?.avgUsage },
+                new { key = "avgRam", label = "Avg RAM", unit = "%", betterLower = (bool?)true, on = ramOn?.avgUsage, off = ramOff?.avgUsage },
+                // Utilization is contextual, so null tells the UI not to label either direction good.
+                new { key = "avgGpu", label = "Avg GPU", unit = "%", betterLower = (bool?)null, on = gpuOn?.avgUsage, off = gpuOff?.avgUsage },
+                new { key = "avgGpuTemp", label = "Avg GPU Temp", unit = "°C", betterLower = (bool?)true, on = gpuOn?.avgTemp, off = gpuOff?.avgTemp },
             };
 
             // Total rows per Argus state across all four tables (+ a proportional byte estimate).
@@ -85,39 +101,108 @@ public static class AnalyticsEndpoints
         });
 
         // Per-day avg WITH Argus vs a flat WITHOUT-Argus baseline line (feeds the ComparisonChart).
-        app.MapGet("/api/analytics/series", async (IDbContextFactory<OpsisDbContext> factory, string metric) =>
+        app.MapGet("/api/analytics/series", async (
+            IDbContextFactory<OpsisDbContext> factory, string metric, string? range,
+            int tzOffsetMinutes = 0) =>
         {
             if (!Metrics.TryGetValue(metric ?? "", out var m))
                 return Results.NotFound(new { error = "unknown metric" });
 
             await using var db = await factory.CreateDbContextAsync();
             var conn = await OpenAsync(db);
-
-            var perDay = new List<(string day, double avg)>();
-            using (var cmd = conn.CreateCommand())
+            var normalizedRange = range?.ToLowerInvariant() switch
             {
-                cmd.CommandText = $"SELECT date(Timestamp) d, AVG({m.col}) a FROM {m.table} WHERE ArgusEnabled = 1 GROUP BY d ORDER BY d";
+                "1d" => "1d",
+                "all" => "all",
+                _ => "1w",
+            };
+            var sinceLocalDay = LocalToday(tzOffsetMinutes).AddDays(-6);
+            var since = normalizedRange switch
+            {
+                "1d" => DateTime.UtcNow.AddDays(-1),
+                "all" => DateTime.MinValue,
+                _ => LocalDayStartUtc(sinceLocalDay, tzOffsetMinutes),
+            };
+
+            async Task<Dictionary<string, double>> ReadSeriesAsync(bool argusEnabled)
+            {
+                var points = new Dictionary<string, double>();
+                using var cmd = conn.CreateCommand();
+                if (normalizedRange == "1d")
+                {
+                    cmd.CommandText = $"""
+                        SELECT strftime('%Y-%m-%d %H:00', Timestamp, $shift) bucket, AVG({m.col}) average
+                        FROM {m.table}
+                        WHERE ArgusEnabled = $argus AND Timestamp >= $since
+                        GROUP BY bucket ORDER BY bucket;
+                        """;
+                }
+                else
+                {
+                    cmd.CommandText = $"""
+                        SELECT bucket, SUM(total) / SUM(samples) average
+                        FROM (
+                            SELECT date(Timestamp, $shift) bucket, SUM({m.col}) total, COUNT(*) samples
+                            FROM {m.table}
+                            WHERE ArgusEnabled = $argus AND Timestamp >= $since
+                            GROUP BY bucket
+                            UNION ALL
+                            SELECT Day bucket, UsageSum total, SampleCount samples
+                            FROM {m.summary}
+                            WHERE ArgusEnabled = $argus AND Day >= $sinceDay
+                        )
+                        GROUP BY bucket ORDER BY bucket;
+                        """;
+                    var sinceDay = cmd.CreateParameter();
+                    sinceDay.ParameterName = "$sinceDay";
+                    sinceDay.Value = normalizedRange == "all"
+                        ? DateTime.MinValue.ToString("yyyy-MM-dd")
+                        : sinceLocalDay.ToString("yyyy-MM-dd");
+                    cmd.Parameters.Add(sinceDay);
+                }
+                var shift = cmd.CreateParameter();
+                shift.ParameterName = "$shift";
+                shift.Value = $"{-tzOffsetMinutes} minutes";
+                cmd.Parameters.Add(shift);
+                var sinceParameter = cmd.CreateParameter();
+                sinceParameter.ParameterName = "$since";
+                sinceParameter.Value = since;
+                cmd.Parameters.Add(sinceParameter);
+                var argusParameter = cmd.CreateParameter();
+                argusParameter.ParameterName = "$argus";
+                argusParameter.Value = argusEnabled ? 1 : 0;
+                cmd.Parameters.Add(argusParameter);
                 using var r = await cmd.ExecuteReaderAsync();
                 while (await r.ReadAsync())
-                    if (!r.IsDBNull(0)) perDay.Add((r.GetString(0), Convert.ToDouble(r.GetValue(1))));
+                    if (!r.IsDBNull(0) && !r.IsDBNull(1))
+                        points[r.GetString(0)] = Convert.ToDouble(r.GetValue(1));
+                return points;
             }
-            var last = perDay.TakeLast(14).ToList();
 
-            var baseline = await ScalarAsync(conn, $"SELECT AVG({m.col}) FROM {m.table} WHERE ArgusEnabled = 0");
+            var withSeries = await ReadSeriesAsync(true);
+            var withoutSeries = await ReadSeriesAsync(false);
+            var buckets = withSeries.Keys.Concat(withoutSeries.Keys)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(bucket => bucket)
+                .ToList();
 
-            var labels = last.Select(p => FormatDay(p.day)).ToList();
-            var withData = last.Select(p => Math.Round(p.avg, 1)).ToList();
-            var withoutData = baseline is double b
-                ? Enumerable.Repeat(Math.Round(b, 1), last.Count).ToList()
-                : new List<double>();
+            var labels = buckets.Select(bucket => normalizedRange == "1d"
+                ? DateTime.Parse(bucket, CultureInfo.InvariantCulture).ToString("HH:mm")
+                : FormatDay(bucket)).ToList();
+            var withData = buckets.Select(bucket => withSeries.TryGetValue(bucket, out var value)
+                ? (double?)Math.Round(value, 1) : null).ToList();
+            var withoutData = buckets.Select(bucket => withoutSeries.TryGetValue(bucket, out var value)
+                ? (double?)Math.Round(value, 1) : null).ToList();
+            var withValues = withData.OfType<double>().ToList();
+            var withoutValues = withoutData.OfType<double>().ToList();
 
             return Results.Json(new
             {
                 labels,
                 withData,
                 withoutData,
-                withAvg = withData.Count > 0 ? Math.Round(withData.Average(), 1) : (double?)null,
-                withoutAvg = baseline is double bb ? Math.Round(bb, 1) : (double?)null,
+                withAvg = withValues.Count > 0 ? Math.Round(withValues.Average(), 1) : (double?)null,
+                withoutAvg = withoutValues.Count > 0 ? Math.Round(withoutValues.Average(), 1) : (double?)null,
             });
         });
 
@@ -140,27 +225,28 @@ public static class AnalyticsEndpoints
         // How "ready" Argus is. Driven by days of telemetry (the shipped model adapts to this
         // machine via auto-retrains, ~every 4 days), plus the Argus-off baseline hours for the
         // with/without proof. TODO: also weight the actual number of retrain cycles completed.
-        app.MapGet("/api/analytics/maturity", async (IDbContextFactory<OpsisDbContext> factory) =>
+        app.MapGet("/api/analytics/maturity", async (
+            IDbContextFactory<OpsisDbContext> factory, int tzOffsetMinutes = 0) =>
         {
             await using var db = await factory.CreateDbContextAsync();
 
             var baselineRows = await db.CpuReadings.CountAsync(x => !x.ArgusEnabled);
             var baselineHours = Math.Round(baselineRows / 3600.0, 1);   // ~1 row/sec
 
-            var min = await db.CpuReadings.MinAsync(x => (DateTime?)x.Timestamp);
-            var max = await db.CpuReadings.MaxAsync(x => (DateTime?)x.Timestamp);
-            var daysOfData = min is null || max is null
-                ? 0
-                : (int)(max.Value - min.Value).TotalDays + 1;
+            var daysOfData = await CountDistinctLocalDaysAsync(db, tzOffsetMinutes);
 
             // ~14 days of telemetry ≈ a mature model (retrains have adapted the baselines by then).
             var percentReady = (int)Math.Min(100, Math.Round(daysOfData / 14.0 * 100));
             var confidence = percentReady >= 80 ? "good" : percentReady >= 40 ? "building" : "cold start";
+            // Days counted are calendar days with any telemetry, so this is "days of use left".
+            var daysRemaining = Math.Max(0, 14 - daysOfData);
 
-            return Results.Json(new { percentReady, daysOfData, baselineHours, confidence });
+            return Results.Json(new { percentReady, daysOfData, baselineHours, confidence, daysRemaining });
         });
 
-        app.MapGet("/api/analytics/efficiency", async (IDbContextFactory<OpsisDbContext> factory) =>
+        app.MapGet("/api/analytics/efficiency", async (
+            IDbContextFactory<OpsisDbContext> factory, ICpuCollector cpuCollector,
+            int tzOffsetMinutes = 0) =>
         {
             await using var db = await factory.CreateDbContextAsync();
             var since = DateTime.UtcNow.AddHours(-24);
@@ -181,14 +267,27 @@ public static class AnalyticsEndpoints
 
             var cpuScore = cpu is null ? (int?)null : ScoreCpu(cpu.Usage, cpu.Throttled / (double)cpu.Count);
             var ramScore = ram is null ? (int?)null : ScoreRam(ram.Usage, ram.PageFileActive / (double)ram.Count);
-            var thermalScore = cpu?.Temperature is double temperature ? ScoreThermal(temperature) : (int?)null;
+            var thermalSensorValid = cpuCollector.GetTemperatureSource() == "libre-hardware-monitor";
+            var thermalScore = thermalSensorValid && cpu?.Temperature is double temperature
+                ? ScoreThermal(temperature) : (int?)null;
             var score = Composite(cpuScore, ramScore, thermalScore);
-            var history = await ReadEfficiencyHistoryAsync(db, 14);
-            var deltaValue = history.Count >= 8 ? history[^1].score - history[^8].score : (int?)null;
+            var history = await ReadEfficiencyHistoryAsync(db, 14, thermalSensorValid, tzOffsetMinutes);
+            // Compare the live score with representative days from the previous calendar week.
+            // Date filtering stays correct when telemetry has gaps; list offsets do not.
+            var localToday = LocalToday(tzOffsetMinutes);
+            var weekAgoStart = localToday.AddDays(-13);
+            var weekAgoEnd = localToday.AddDays(-7);
+            var baselineDays = history
+                .Where(x => x.day >= weekAgoStart && x.day <= weekAgoEnd)
+                .Select(x => x.score)
+                .ToList();
+            var deltaValue = score is int current && baselineDays.Count >= 3
+                ? current - (int)Math.Round(baselineDays.Average())
+                : (int?)null;
 
             return Results.Json(new
             {
-                score, deltaPoints = deltaValue,
+                score, deltaPoints = deltaValue, thermalSensorValid,
                 history = history.Select(x => x.score),
                 subScores = new object[]
                 {
@@ -199,39 +298,70 @@ public static class AnalyticsEndpoints
             });
         });
 
-        app.MapGet("/api/analytics/impact", async (IDbContextFactory<OpsisDbContext> factory, string? range) =>
+        app.MapGet("/api/analytics/impact", async (
+            IDbContextFactory<OpsisDbContext> factory, string? range,
+            int tzOffsetMinutes = 0) =>
         {
             await using var db = await factory.CreateDbContextAsync();
-            var startDay = RangeStart(range);
-            var query = db.ArgusActionDaily.AsNoTracking();
-            if (startDay is not null) query = query.Where(x => string.Compare(x.Day, startDay) >= 0);
-
-            var rows = await query.ToListAsync();
-            var dailyRam = rows.GroupBy(x => x.Day).OrderBy(g => g.Key)
-                .Select(g => new { label = FormatDay(g.Key), value = Math.Round(g.Sum(x => x.RamFreedMb), 1) })
+            var startDay = RangeStart(range, tzOffsetMinutes);
+            var rows = await db.ArgusActionDaily.AsNoTracking().ToListAsync();
+            // ArgusActionDaily is already compacted by UTC day and has no source timestamp left.
+            // Shift its UTC-midnight day marker onto the user's calendar before grouping/labeling.
+            var localRows = rows.Select(x => new
+            {
+                Row = x,
+                Day = ParseDay(x.Day).AddMinutes(-tzOffsetMinutes).Date.ToString("yyyy-MM-dd"),
+            }).Where(x => startDay is null || string.CompareOrdinal(x.Day, startDay) >= 0).ToList();
+            rows = localRows.Select(x => x.Row).ToList();
+            var localTodayText = LocalToday(tzOffsetMinutes).ToString("yyyy-MM-dd");
+            var historyRows = localRows.Where(x => x.Day != localTodayText).ToList();
+            var dailyRam = historyRows.GroupBy(x => x.Day).OrderBy(g => g.Key)
+                .Select(g => new { label = FormatDay(g.Key), value = Math.Round(g.Sum(x => x.Row.RamFreedMb), 1) })
                 .ToList();
             double cumulative = 0;
             var ramHistory = dailyRam.Select(x => new { x.label, value = Math.Round(cumulative += x.value, 1) }).ToList();
             var actions = rows.GroupBy(x => x.ActionType)
-                .Select(g => new { type = g.Key, count = g.Sum(x => x.Count) }).OrderByDescending(x => x.count).ToList();
+                .Select(g => new
+                {
+                    type = g.Key,
+                    count = g.Sum(x => x.Count),
+                    predictedCount = g.Sum(x => x.PredictedCount),
+                    reactiveCount = g.Sum(x => x.Count) - g.Sum(x => x.PredictedCount),
+                    deniedCount = g.Sum(x => x.DeniedCount),
+                    userDeniedCount = g.Sum(x => x.UserDeniedCount),
+                    expiredCount = g.Sum(x => x.ExpiredCount),
+                    policyDeniedCount = g.Sum(x => x.PolicyDeniedCount),
+                }).OrderByDescending(x => x.count).ToList();
             var wins = rows.GroupBy(x => x.ProcessName)
                 .Select(g => new { name = g.Key, actions = g.Sum(x => x.Count), ramFreedMb = Math.Round(g.Sum(x => x.RamFreedMb), 1) })
                 .OrderByDescending(x => x.ramFreedMb).ThenByDescending(x => x.actions).Take(5).ToList();
             var cpuSeconds = rows.Sum(x => x.CpuSecondsSaved);
-            var cpuHistory = rows.GroupBy(x => x.Day).OrderBy(g => g.Key)
+            var cpuHistory = historyRows.GroupBy(x => x.Day).OrderBy(g => g.Key)
                 .Select(g => new
                 {
                     label = FormatDay(g.Key),
-                    value = Math.Round(g.Sum(x => x.CpuSecondsSaved) / 3600, 3),
+                    value = Math.Round(g.Sum(x => x.Row.CpuSecondsSaved) / 3600, 3),
                 }).ToList();
 
+            var totalActions = rows.Sum(x => x.Count);
+            var predictedActions = rows.Sum(x => x.PredictedCount);
+            var deniedActions = rows.Sum(x => x.DeniedCount);
             return Results.Json(new
             {
-                totalActions = rows.Sum(x => x.Count),
+                totalActions,
+                predictedActions,
+                reactiveActions = totalActions - predictedActions,
+                deniedActions,
+                userDeniedActions = rows.Sum(x => x.UserDeniedCount),
+                expiredActions = rows.Sum(x => x.ExpiredCount),
+                policyDeniedActions = rows.Sum(x => x.PolicyDeniedCount),
+                operationalPredictiveRate = totalActions > 0
+                    ? Math.Round((double)predictedActions / totalActions, 4) : (double?)null,
+                denialRate = totalActions + deniedActions > 0
+                    ? Math.Round((double)deniedActions / (totalActions + deniedActions), 4) : (double?)null,
                 appsOptimized = rows.Where(x => x.Count > 0).Select(x => x.ProcessName).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
                 totalRamFreedMb = Math.Round(rows.Sum(x => x.RamFreedMb), 1),
                 cpuSecondsSaved = Math.Round(cpuSeconds, 1),
-                cpuHoursSaved = cpuSeconds > 0 ? Math.Round(cpuSeconds / 3600, 1) : (double?)null,
                 ramHistory,
                 cpuHistory,
                 actions,
@@ -250,44 +380,135 @@ public static class AnalyticsEndpoints
         return present.Length == 0 ? null : (int)Math.Round(present.Average());
     }
 
-    private static async Task<List<(string day, int score)>> ReadEfficiencyHistoryAsync(OpsisDbContext db, int days)
-    {
-        var since = DateTime.UtcNow.Date.AddDays(-days + 1);
-        var cpu = await db.CpuReadings.Where(x => x.Timestamp >= since)
-            .GroupBy(x => x.Timestamp.Date).Select(g => new
-            {
-                Day = g.Key, Count = g.Count(), Usage = g.Average(x => (double)x.Usage),
-                Temperature = g.Where(x => x.Temperature > 0).Average(x => (double?)x.Temperature),
-                Throttled = g.Count(x => x.IsThrottling),
-            }).ToListAsync();
-        var ram = await db.RamReadings.Where(x => x.Timestamp >= since)
-            .GroupBy(x => x.Timestamp.Date).Select(g => new
-            {
-                Day = g.Key, Count = g.Count(), Usage = g.Average(x => (double)x.UsagePercentage),
-                PageFileActive = g.Count(x => x.IsPageFileActive),
-            }).ToListAsync();
+    private sealed record DailyCpu(
+        DateTime Day, int Count, double Usage, double? Temperature, int Throttled);
+    private sealed record DailyRam(DateTime Day, int Count, double Usage, int PageFileActive);
 
-        var result = new List<(string day, int score)>();
+    private static async Task<List<(DateTime day, int score)>> ReadEfficiencyHistoryAsync(
+        OpsisDbContext db, int days, bool thermalSensorValid, int tzOffsetMinutes)
+    {
+        const int MinSamplesPerDay = 1800; // ~30 minutes at the normal one-second cadence
+        var localToday = LocalToday(tzOffsetMinutes);
+        var sinceLocalDay = localToday.AddDays(-days + 1);
+        var since = LocalDayStartUtc(sinceLocalDay, tzOffsetMinutes);
+        var conn = await OpenAsync(db);
+        var cpu = await ReadDailyCpuAsync(conn, since, tzOffsetMinutes);
+        var ram = await ReadDailyRamAsync(conn, since, tzOffsetMinutes);
+
+        var result = new List<(DateTime day, int score)>();
         for (var i = 0; i < days; i++)
         {
-            var day = since.AddDays(i);
+            var day = sinceLocalDay.AddDays(i);
+            // The live 24-hour score already represents "now". Never let today's incomplete
+            // calendar day masquerade as a full historical point in the sparkline.
+            if (day == localToday) continue;
+
             var c = cpu.FirstOrDefault(x => x.Day == day);
             var r = ram.FirstOrDefault(x => x.Day == day);
+            if (c is not null && c.Count < MinSamplesPerDay) c = null;
+            if (r is not null && r.Count < MinSamplesPerDay) r = null;
             var score = Composite(
                 c is null ? null : ScoreCpu(c.Usage, c.Throttled / (double)c.Count),
                 r is null ? null : ScoreRam(r.Usage, r.PageFileActive / (double)r.Count),
-                c?.Temperature is double temperature ? ScoreThermal(temperature) : null);
-            if (score is int value) result.Add((day.ToString("yyyy-MM-dd"), value));
+                thermalSensorValid && c?.Temperature is double temperature ? ScoreThermal(temperature) : null);
+            if (score is int value) result.Add((day, value));
         }
         return result;
     }
 
-    private static string? RangeStart(string? range) => range?.ToLowerInvariant() switch
+    private static string? RangeStart(string? range, int tzOffsetMinutes) => range?.ToLowerInvariant() switch
     {
-        "1w" => DateTime.UtcNow.Date.AddDays(-6).ToString("yyyy-MM-dd"),
-        "1m" => DateTime.UtcNow.Date.AddDays(-29).ToString("yyyy-MM-dd"),
+        "1w" => LocalToday(tzOffsetMinutes).AddDays(-6).ToString("yyyy-MM-dd"),
+        "1m" => LocalToday(tzOffsetMinutes).AddDays(-29).ToString("yyyy-MM-dd"),
         _ => null,
     };
+
+    // offsetMinutes follows JS Date.getTimezoneOffset(): UTC minus local, in minutes.
+    private static DateTime LocalToday(int offsetMinutes) =>
+        DateTime.UtcNow.AddMinutes(-offsetMinutes).Date;
+
+    private static DateTime LocalDayStartUtc(DateTime localDay, int offsetMinutes) =>
+        localDay.AddMinutes(offsetMinutes);
+
+    private static DateTime ParseDay(string iso) =>
+        DateTime.TryParseExact(iso, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out var day)
+            ? day.Date
+            : DateTime.MinValue;
+
+    private static async Task<int> CountDistinctLocalDaysAsync(
+        OpsisDbContext db, int tzOffsetMinutes)
+    {
+        var conn = await OpenAsync(db);
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(DISTINCT date(Timestamp, $shift)) FROM CpuReadings;";
+        AddShift(cmd, tzOffsetMinutes);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync());
+    }
+
+    private static async Task<List<DailyCpu>> ReadDailyCpuAsync(
+        DbConnection conn, DateTime since, int tzOffsetMinutes)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT date(Timestamp, $shift), COUNT(*), AVG(Usage),
+                   AVG(CASE WHEN Temperature > 0 THEN Temperature END),
+                   SUM(CASE WHEN IsThrottling = 1 THEN 1 ELSE 0 END)
+            FROM CpuReadings
+            WHERE Timestamp >= $since
+            GROUP BY date(Timestamp, $shift);
+            """;
+        AddShift(cmd, tzOffsetMinutes);
+        AddParameter(cmd, "$since", since);
+        var result = new List<DailyCpu>();
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            if (reader.IsDBNull(0)) continue;
+            result.Add(new DailyCpu(
+                ParseDay(reader.GetString(0)), Convert.ToInt32(reader.GetValue(1)),
+                Convert.ToDouble(reader.GetValue(2)),
+                reader.IsDBNull(3) ? null : Convert.ToDouble(reader.GetValue(3)),
+                Convert.ToInt32(reader.GetValue(4))));
+        }
+        return result;
+    }
+
+    private static async Task<List<DailyRam>> ReadDailyRamAsync(
+        DbConnection conn, DateTime since, int tzOffsetMinutes)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT date(Timestamp, $shift), COUNT(*), AVG(UsagePercentage),
+                   SUM(CASE WHEN IsPageFileActive = 1 THEN 1 ELSE 0 END)
+            FROM RamReadings
+            WHERE Timestamp >= $since
+            GROUP BY date(Timestamp, $shift);
+            """;
+        AddShift(cmd, tzOffsetMinutes);
+        AddParameter(cmd, "$since", since);
+        var result = new List<DailyRam>();
+        using var reader = await cmd.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            if (reader.IsDBNull(0)) continue;
+            result.Add(new DailyRam(
+                ParseDay(reader.GetString(0)), Convert.ToInt32(reader.GetValue(1)),
+                Convert.ToDouble(reader.GetValue(2)), Convert.ToInt32(reader.GetValue(3))));
+        }
+        return result;
+    }
+
+    private static void AddShift(DbCommand cmd, int tzOffsetMinutes) =>
+        AddParameter(cmd, "$shift", $"{-tzOffsetMinutes} minutes");
+
+    private static void AddParameter(DbCommand cmd, string name, object value)
+    {
+        var parameter = cmd.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        cmd.Parameters.Add(parameter);
+    }
 
     private static async Task<DbConnection> OpenAsync(OpsisDbContext db)
     {

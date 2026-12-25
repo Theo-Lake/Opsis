@@ -128,6 +128,16 @@
 	gap: 8px;
 }
 
+.modes-exclusions-picker {
+	padding-top: 12px;
+	border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.modes-exclusion-chip {
+	cursor: default;
+	padding-left: 9px;
+}
+
 .modes-picker-label {
 	font-size: 11px;
 	font-weight: 600;
@@ -188,6 +198,14 @@
 	background: #121829;
 	border: 1px solid rgba(255, 255, 255, 0.1);
 	box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+	scrollbar-width: thin;
+	scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.modes-results::-webkit-scrollbar { width: 6px; }
+.modes-results::-webkit-scrollbar-thumb {
+	background: rgba(255, 255, 255, 0.14);
+	border-radius: 3px;
 }
 
 .modes-result {
@@ -299,6 +317,14 @@
 	justify-content: flex-end;
 	gap: 8px;
 	flex-shrink: 0;
+}
+
+.modes-empty-warning {
+	display: block;
+	margin-top: 8px;
+	color: #fbbf24;
+	font-size: 11.5px;
+	text-align: right;
 }
 
 .modes-btn {
@@ -433,7 +459,7 @@
 	right: 8px;
 	display: flex;
 	gap: 4px;
-	opacity: 0;
+	opacity: 0.28;
 	transition: opacity 0.15s;
 }
 
@@ -463,4 +489,24 @@
 .mode-action.del:hover {
 	color: #e0796f;
 	background: rgba(224, 121, 111, 0.15);
+}
+.target-kind {
+	display: inline-flex;
+	align-items: center;
+	margin-right: 6px;
+	padding: 1px 6px;
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.05);
+	color: rgba(255, 255, 255, 0.58);
+	font-size: 9px;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.target-kind.app {
+	border-color: rgba(192, 132, 252, 0.42);
+	background: rgba(168, 85, 247, 0.14);
+	color: #d8b4fe;
 }

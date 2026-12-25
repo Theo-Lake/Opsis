@@ -9,6 +9,19 @@
 	min-height: 0;
 }
 
+.analytics-page .analytics-stat-header {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.analytics-page .analytics-stat-title {
+	font-family: 'Poppins', sans-serif;
+	font-size: 15px;
+	font-weight: 600;
+	color: rgba(255, 255, 255, 0.9);
+}
+
 /* Section divider label. */
 .analytics-page .section-label {
 	font-family: 'Poppins', sans-serif;

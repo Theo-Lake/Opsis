@@ -86,6 +86,7 @@ export default function Sidebar() {
 						{items.map(({ icon: Icon, label, path }) => (
 							<button
 								key={path}
+								data-tutorial={`nav-${label}`}
 								className={`nav-item${location.pathname === path ? " active" : ""}`}
 								onClick={() => navigate(path)}
 							>
@@ -142,6 +143,7 @@ export default function Sidebar() {
 				)}
 
 				<button
+					data-tutorial="mode-switch"
 					className={`mode-toggle${menuOpen ? " open" : ""}`}
 					onClick={() => setMenuOpen((o) => !o)}
 				>

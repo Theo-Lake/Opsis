@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TZ_OFFSET_MINUTES } from "./timezone";
 
 const API = "http://localhost:5000/api";
+const DB_STATS_REFRESH_EVENT = "opsis:refresh-db-stats";
+
+function requestDbStatsRefresh() {
+	window.dispatchEvent(new Event(DB_STATS_REFRESH_EVENT));
+}
 
 export interface DbTableStat {
 	name: string;
@@ -149,6 +155,7 @@ export function useDatabaseMaintenance() {
 			const response = await fetch(`${API}/database`, { method: "DELETE" });
 			if (!response.ok)
 				throw new Error(await responseError(response, "Could not reset the database."));
+			requestDbStatsRefresh();
 			refresh(0); // delete resets the optimization state back to idle on the server
 		} catch (cause) {
 			setError(cause instanceof Error ? cause.message : "Could not reset the database.");
@@ -183,28 +190,54 @@ const HISTORY_PATH: Record<string, string> = {
 // so the figures track live inserts. One /api/db/stats call feeds the KPIs, shares and row counts.
 export function useDbStats() {
 	const [stats, setStats] = useState<DbStats | null>(null);
+	const [refreshing, setRefreshing] = useState(true);
+	const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+	const mounted = useRef(false);
+	const retryTimer = useRef<ReturnType<typeof setTimeout>>();
+	const requestsInFlight = useRef(0);
+	const latestRequest = useRef(0);
 
-	useEffect(() => {
-		let stopped = false;
-		const load = (retry: boolean) =>
-			fetch(`${API}/db/stats`)
-				.then((r) => (r.ok ? r.json() : Promise.reject()))
-				.then((s) => {
-					if (!stopped) setStats(s);
-				})
-				.catch(() => {
-					if (!stopped && retry) setTimeout(() => load(true), 3000);
-				});
-
-		load(true);
-		const id = setInterval(() => load(false), 30000);
-		return () => {
-			stopped = true;
-			clearInterval(id);
-		};
+	const load = useCallback(async function load(retry: boolean) {
+		const request = ++latestRequest.current;
+		requestsInFlight.current += 1;
+		if (mounted.current) setRefreshing(true);
+		try {
+			const response = await fetch(`${API}/db/stats`);
+			if (!response.ok) throw new Error(`Request failed with ${response.status}`);
+			const next = await response.json() as DbStats;
+			if (mounted.current && request === latestRequest.current) {
+				setStats(next);
+				setLastUpdated(new Date());
+			}
+		}
+		catch {
+			if (mounted.current && retry)
+				retryTimer.current = setTimeout(() => void load(true), 3000);
+		}
+		finally {
+			requestsInFlight.current = Math.max(0, requestsInFlight.current - 1);
+			if (mounted.current && requestsInFlight.current === 0) setRefreshing(false);
+		}
 	}, []);
 
-	return stats;
+	const refetch = useCallback(() => {
+		void load(false);
+	}, [load]);
+
+	useEffect(() => {
+		mounted.current = true;
+		void load(true);
+		const id = setInterval(refetch, 30000);
+		window.addEventListener(DB_STATS_REFRESH_EVENT, refetch);
+		return () => {
+			mounted.current = false;
+			if (retryTimer.current) clearTimeout(retryTimer.current);
+			clearInterval(id);
+			window.removeEventListener(DB_STATS_REFRESH_EVENT, refetch);
+		};
+	}, [load, refetch]);
+
+	return { stats, refreshing, lastUpdated, refetch };
 }
 
 // Cumulative records + storage over time, derived from the rows' timestamps (see /api/db/trends).
@@ -214,7 +247,7 @@ export function useDbTrends(days = 30) {
 	useEffect(() => {
 		let stopped = false;
 		const load = (retry: boolean) =>
-			fetch(`${API}/db/trends?days=${days}`)
+			fetch(`${API}/db/trends?days=${days}&tzOffsetMinutes=${TZ_OFFSET_MINUTES}`)
 				.then((r) => (r.ok ? r.json() : Promise.reject()))
 				.then((t) => {
 					if (!stopped) setTrends(t);
